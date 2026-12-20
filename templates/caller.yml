@@ -1,0 +1,31 @@
+# Copy to .github/workflows/claude-review.yml in a target repository, then replace <SHA> with the
+# full commit SHA of a review-config release. Labels: claude-review, claude-review-api.
+name: Claude review
+on:
+  pull_request:
+    types: [labeled]
+permissions: {}
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: false            # queue; never kill a run mid-publish
+jobs:
+  review:
+    if: >-
+      (github.event.label.name == 'claude-review' || github.event.label.name == 'claude-review-api')
+      && github.event.sender.type == 'User'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.state == 'open'
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+      issues: write
+      statuses: write
+      checks: read
+    uses: vschetko/review-config/.github/workflows/review.yml@<SHA> # vX.Y.Z
+    with:
+      auth_mode: ${{ github.event.label.name == 'claude-review-api' && 'api' || vars.CLAUDE_REVIEW_AUTH || 'subscription' }}
+      dry_run: ${{ vars.CLAUDE_REVIEW_DRY_RUN == 'true' }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

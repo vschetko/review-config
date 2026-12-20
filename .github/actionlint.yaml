@@ -1,0 +1,6 @@
+# job.workflow_sha / job.workflow_repository exist (verified in the S7 sandbox run, PLAN §16) but
+# actionlint 1.7.12 doesn't know them yet. Suppress exactly that message, only in review.yml.
+paths:
+  .github/workflows/review.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type'
