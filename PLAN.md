@@ -596,6 +596,7 @@ Exit: a 3-Round scenario in the sandbox, including a force-push, a non-Maintaine
 - **Docs coverage gap:** 17–18 of cv-app's Docs were left out by the 80k lean Docs budget. The Docs that mattered (`design.md`, `cv-format.md`, the glossary, the changelog) were checked.
 - **How replays were made:** a draft PR whose base is the commit before the original merge plus the caller, with the original squash commit on top, so the diff is identical. Closed afterwards.
 - **Fixed on the way:** cv-app's `bundler_audit` failed on new Trix and crass advisories (cv-app #115).
+- **Go-live rule (owner, 2026-12-20):** stay in `dry_run` for the owner's next 3 real cv-app PRs, then decide on turning `dry_run` off. The owner adds the `claude-review` label to each PR; the result is in the run's job summary.
 
 ### Phase 6: Go, TypeScript and ship-it (3 days)
 - The Go and TS guides, API compatibility, Operations, generated rules, Repository aspects (sim-determinism) and the large-PR split.
