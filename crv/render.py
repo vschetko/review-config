@@ -15,7 +15,7 @@ ICON = {"blocker": "🔴", "major": "🟠", "minor": "🟡", "nit": "⚪"}
 OUTCOME = {"clean": "✅ clean", "minor only": "🟡 minor only", "blocking": "🔴 blocking", "not triggered": "➖ not triggered",
            "no relevant Docs": "➖ no relevant Docs", "failed": "⚠️ failed"}
 DOC_STATUS = {"complies": "✅ complies", "mismatch": "🟠 Doc mismatch", "missing": "🟠 Missing", "conflict": "🟡 Doc conflict",
-              "not-applicable": "➖ not applicable"}
+              "not-applicable": "➖ not applicable", "unconfirmed": "❔ not confirmed"}
 LANG = {".rb": "ruby", ".go": "go", ".ts": "typescript", ".tsx": "tsx", ".js": "javascript", ".jsx": "jsx", ".py": "python",
         ".yml": "yaml", ".yaml": "yaml", ".json": "json", ".sql": "sql", ".md": "markdown", ".erb": "erb"}
 AUTH = {"subscription": "Subscription mode", "api": "API mode"}

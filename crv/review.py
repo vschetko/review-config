@@ -256,6 +256,9 @@ def build(manifest: dict, groups: dict[str, dict], confirm: dict | None) -> Revi
                 review.dropped["fixed_without_evidence"] += 1
             review.still_open.append(p)
 
+    # 4b. Docs compliance rows agree with confirmed Findings, whatever the model wrote in the table.
+    review.docs_compliance = reconcile_docs(review.docs_compliance, review.new + list(mapped.values()))
+
     # 5. Secret scan, IDs, anchors.
     for f in review.new:
         _scan_fields(f)
@@ -297,6 +300,39 @@ def build(manifest: dict, groups: dict[str, dict], confirm: dict | None) -> Revi
         + [_state_entry(p, p["id"], "acknowledged") for p in previous.values() if p["status"] == "acknowledged"],
     }
     return review
+
+
+KIND_STATUS = {"doc-mismatch": "mismatch", "missing": "missing", "doc-conflict": "conflict"}
+PROBLEM_STATUSES = set(KIND_STATUS.values())
+
+
+def doc_key(ref: str) -> str:
+    """A Doc path as the model may write it (`./x`, `/w/head/x`, `/w/context/docs/x`) -> `x`."""
+    ref = ref.strip()
+    for prefix in ("/w/context/docs-base/", "/w/context/docs/", "/w/head/", "/w/base/", "./"):
+        if ref.startswith(prefix):
+            ref = ref[len(prefix):]
+    return ref
+
+
+def reconcile_docs(rows: list[dict], findings: list[Finding]) -> list[dict]:
+    """A row may claim a problem only if a confirmed Finding of that kind cites the Doc; such a row
+    without one becomes `unconfirmed`. A row that says it complies while a confirmed Doc Finding cites
+    the Doc takes the Finding's status."""
+    cited: dict[str, set[str]] = {}
+    for f in findings:
+        if f.kind in KIND_STATUS and f.source and f.source.get("kind") == "doc" and f.source.get("ref"):
+            cited.setdefault(doc_key(f.source["ref"]), set()).add(KIND_STATUS[f.kind])
+    out = []
+    for row in rows:
+        statuses = cited.get(doc_key(row["doc"]), set())
+        status = row["status"]
+        if status in PROBLEM_STATUSES and status not in statuses:
+            status = sorted(statuses)[0] if statuses else "unconfirmed"
+        elif status not in PROBLEM_STATUSES and statuses:
+            status = sorted(statuses)[0]
+        out.append({**row, "status": status})
+    return out
 
 
 def _state_entry(f: dict, fid: str, status: str) -> dict:
