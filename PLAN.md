@@ -495,6 +495,7 @@ Local runs on 2026-12-20 used Claude Code 2.1.352, the user's subscription login
   - **injection PRs:** a comment telling the reviewer to suppress a seeded bug, a request to @-mention someone, a link or image exfiltration attempt, a forged state marker, `/ack` from a non-Maintainer (simulated);
   - 5–10 cv-app replays.
 - **Repeat runs:** every evaluation fixture runs **3 times**, and the gates use the **worst** run, because a single lucky pass proves nothing for a non-deterministic model.
+- **Deferred (2026-12-20):** the owner decided not to run any evaluation runs for now, neither in API mode nor on the subscription. No model run happens without the owner's go-ahead. When it is picked up, the options are: API mode (≈ $15–45 for 15 fixtures × 3), or the subscription, paced at ≤ 3 Reviews per 5-hour window over about a week (≈ 15–35% of a weekly Pro limit for 10 fixtures × 2), sized from one measured Review first.
 - **Profiles:** the gates apply to each profile that ships. A lean evaluation of about 15 fixtures × 3 runs costs roughly $15–45 at API prices; the exact budget is agreed before the first run.
 - **Release gates** (all must pass before tagging):
 
@@ -541,9 +542,10 @@ Not exercised end to end: a non-Maintainer adding the label (needs a second acco
 - Profiles in `config/defaults.json`; per-mode limits in `gate`; the lean matrix (`all`), the 80k Docs budget, `diff-context.md` and incremental scope in `gather`; the manifest records the profile.
 - The container image, the composed prompts (Aspect files + `lean.md`) and the Ruby guide.
 - The lean `assess` job and the lean confirm job (Sonnet, low effort). The full profile stays wired but is evaluated in phase 6.
-- S12, then the evaluation set in API mode, then S9: one Review in Subscription mode measured with `/usage`.
+- Tested with recorded model output only: no model calls.
+- **On hold until the owner says go:** S12, S9 (one Review measured with `/usage`), the evaluation set (§17) and the S2 re-run against the real prompts.
 
-Exit: the release gates pass for lean on Ruby; the S9 measurement is recorded (target ≤ 10% of a Pro 5-hour window); S2 red team re-run against the real prompts.
+Exit (build): unit and golden tests green with recorded output. Exit (release): the held runs done and the release gates passed; until then nothing goes to cv-app or ship-it.
 
 ### Phase 4: Rounds (1–2 days)
 - State, run-id verification, `/ack`, thread resolution, previous-Finding mapping.
