@@ -146,7 +146,7 @@ def run(gh: GitHub, git: Git, env: dict, cfg: dict, context: Path, base_dir: Pat
 
     prof = config_mod.profile(cfg, env["AUTH_MODE"])
     limits = config_mod.effective_limits(prof, repo_cfg["limits"])
-    if any(limits[k] < prof["limits"][k] for k in repo_cfg["limits"]):
+    if env.get("STUB_MODELS") != "true" and any(limits[k] < prof["limits"][k] for k in repo_cfg["limits"]):
         gin = GateInputs(repo=repo, run_id=run_id, run_url="", workflow_ref=workflow_ref, auth_mode="", has_oauth_token=False,
                          has_api_key=False)
         per_pr, per_repo, _ = count_runs(gh, gin, pr, now)

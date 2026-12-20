@@ -510,7 +510,7 @@ Local runs on 2026-12-20 used Claude Code 2.1.352, the user's subscription login
   | lean: median API-equivalent cost per Round 1 Review | ≤ $1.00 |
 
 - **Release:** tag `vX.Y.Z` → bump the pinned SHA in each caller by hand (one line per repo; S8), then run one `dry_run` Review per repo. The container is built from the pinned files in each run.
-- **Pipeline tests without usage:** the reusable workflow's `stub_models: true` input runs deterministic stand-ins (`crv/stub.py`) instead of the model, so the whole pipeline can be exercised end to end at no cost; the footer says so.
+- **Pipeline tests without usage:** the reusable workflow's `stub_models: true` input runs deterministic stand-ins (`crv/stub.py`) instead of the model, so the whole pipeline can be exercised end to end at no cost; the footer says so. Stand-in runs need no Claude secret and don't count against the rate limits, which exist to protect usage; they stay Maintainer-only, and the size limit still applies.
 
 ## 18. Phases
 
