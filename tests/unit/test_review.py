@@ -253,5 +253,30 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(r.state["assessed"], ["correctness", "docs-compliance", "performance", "style", "tests"])
 
 
+
+class DocsTableTest(unittest.TestCase):
+    """The sandbox PR #5 case: a row claimed a mismatch that the model filed as something else."""
+
+    def test_rows_agree_with_confirmed_findings(self):
+        adr = "docs/adr/0001-x.md"
+        mismatch = cand(aspect="docs-compliance", kind="doc-mismatch", title="Page size differs from ADR",
+                        source={"kind": "doc", "ref": f"/w/context/docs/{adr}", "heading": "Decision"})
+        missing = cand(aspect="docs-compliance", kind="missing", title="No total count", line=6,
+                       source={"kind": "doc", "ref": "./GLOSSARY.md", "heading": None})
+        dropped = cand(aspect="docs-compliance", kind="doc-conflict", title="Docs disagree", line=7,
+                       source={"kind": "doc", "ref": "docs/specs/a.md", "heading": None})
+        rows = [{"doc": adr, "status": "mismatch", "note": "25 vs 20"},
+                {"doc": "README.md", "status": "mismatch", "note": "reported as a style Finding"},
+                {"doc": "GLOSSARY.md", "status": "complies", "note": "fine"},
+                {"doc": "docs/specs/a.md", "status": "conflict", "note": "x"},
+                {"doc": "CHANGELOG.md", "status": "not-applicable", "note": "n/a"}]
+        g = {"core": group(), "security": group(), "docs-compliance": group(mismatch, missing, dropped, docs=rows)}
+        r = build(manifest(), g, confirm(ok("docs-compliance:1"), ok("docs-compliance:2")))
+        got = {row["doc"]: row["status"] for row in r.docs_compliance}
+        self.assertEqual(got, {adr: "mismatch", "README.md": "unconfirmed", "GLOSSARY.md": "missing",
+                               "docs/specs/a.md": "unconfirmed", "CHANGELOG.md": "not-applicable"})
+        self.assertIn("❔ not confirmed", review_body(r, manifest()))
+
+
 if __name__ == "__main__":
     unittest.main()
