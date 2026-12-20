@@ -1,0 +1,247 @@
+# Reusable Claude review workflow. Callers pin it by commit SHA (templates/caller.yml).
+# Jobs: gate -> gather -> assess (matrix) -> confirm -> publish. Only gate and publish can write (I14).
+# No untrusted value is ever interpolated into a run: block; everything passes through env (I4).
+name: claude-review
+on:
+  workflow_call:
+    inputs:
+      auth_mode:
+        type: string
+        required: false
+        default: subscription
+      dry_run:
+        type: boolean
+        required: false
+        default: false
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      ANTHROPIC_API_KEY:
+        required: false
+permissions: {}
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read           # count recent runs for the rate limits
+      pull-requests: write    # remove the trigger labels
+      issues: write           # "not started" comments; label removal
+      statuses: write         # status "pending" / "error"
+    outputs:
+      proceed: ${{ steps.gate.outputs.proceed }}
+      pr: ${{ steps.gate.outputs.pr }}
+      head_sha: ${{ steps.gate.outputs.head_sha }}
+      base_sha: ${{ steps.gate.outputs.base_sha }}
+      auth_mode: ${{ steps.gate.outputs.auth_mode }}
+    steps:
+      - name: Check out the reviewer at its own pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: reviewer
+          persist-credentials: false
+      - name: Gate
+        id: gate
+        working-directory: reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTH_MODE: ${{ inputs.auth_mode }}
+          HAS_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: python3 -m crv.gate
+
+  gather:
+    name: gather
+    needs: gate
+    if: needs.gate.outputs.proceed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read          # clone the pull request
+      actions: read           # verify the run behind a previous Round's state (I10)
+      pull-requests: read     # reviews, threads, /ack replies
+      issues: read            # Tickets and their comments
+      checks: read            # CI snapshot
+    outputs:
+      groups: ${{ steps.gather.outputs.groups }}
+      stop: ${{ steps.gather.outputs.stop }}
+    steps:
+      - name: Check out the reviewer at its own pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: reviewer
+          persist-credentials: false
+      - name: Check out the pull request head (full history, no LFS)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.gate.outputs.head_sha }}
+          path: repo
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - name: Install pinned yq
+        run: reviewer/ci/install-yq.sh "$RUNNER_TEMP/bin"
+      - name: Gather
+        id: gather
+        working-directory: reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.gate.outputs.pr }}
+          HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
+          BASE_SHA: ${{ needs.gate.outputs.base_sha }}
+          AUTH_MODE: ${{ needs.gate.outputs.auth_mode }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REVIEWER_SHA: ${{ job.workflow_sha }}
+        run: |
+          CONTEXT_DIR="$RUNNER_TEMP/context" REPO_DIR="$GITHUB_WORKSPACE/repo" BASE_DIR="$RUNNER_TEMP/base" \
+          YQ="$RUNNER_TEMP/bin/yq" python3 -m crv.gather
+      - name: Upload context
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: context
+          path: ${{ runner.temp }}/context
+          retention-days: 7
+          if-no-files-found: error
+
+  assess:
+    name: assess
+    needs: [gate, gather]
+    if: needs.gather.outputs.stop == 'false' && needs.gather.outputs.groups != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        group: ${{ fromJSON(needs.gather.outputs.groups) }}
+    steps:
+      - name: Check out the reviewer at its own pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: reviewer
+          persist-credentials: false
+      - name: Download context
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: context
+          path: ${{ runner.temp }}/context
+      - name: Assess (phase 2 stand-in, no model)
+        working-directory: reviewer
+        env:
+          GROUP: ${{ matrix.group }}
+        run: CONTEXT_DIR="$RUNNER_TEMP/context" RESULTS_DIR="$RUNNER_TEMP/results" python3 -m crv.stub assess
+      - name: Upload result
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.group }}
+          path: ${{ runner.temp }}/results
+          retention-days: 7
+
+  confirm:
+    name: confirm
+    needs: [gate, gather, assess]
+    if: always() && needs.gather.result == 'success' && needs.gather.outputs.stop == 'false' && needs.gather.outputs.groups != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the reviewer at its own pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: reviewer
+          persist-credentials: false
+      - name: Download context
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: context
+          path: ${{ runner.temp }}/context
+      - name: Download group results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/results
+      - name: Confirm (phase 2 stand-in, no model)
+        working-directory: reviewer
+        run: |
+          CONTEXT_DIR="$RUNNER_TEMP/context" RESULTS_DIR="$RUNNER_TEMP/results" \
+          CONFIRM_FILE="$RUNNER_TEMP/confirm/confirm.json" python3 -m crv.stub confirm
+      - name: Upload confirm output
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: confirm
+          path: ${{ runner.temp }}/confirm
+          retention-days: 7
+
+  publish:
+    name: publish
+    needs: [gate, gather, assess, confirm]
+    if: always() && needs.gate.outputs.proceed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write    # post the review and "Fixed in Round N" replies
+      issues: write           # "not run" and failure comments
+      statuses: write         # final status
+    steps:
+      - name: Check out the reviewer at its own pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: reviewer
+          persist-credentials: false
+      - name: Download context
+        if: needs.gather.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: context
+          path: ${{ runner.temp }}/context
+      - name: Download group results
+        if: needs.gather.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/results
+      - name: Download confirm output
+        if: needs.confirm.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: confirm
+          path: ${{ runner.temp }}/confirm
+      - name: Publish
+        working-directory: reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.gate.outputs.pr }}
+          HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
+          GATHER_RESULT: ${{ needs.gather.result }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          CONTEXT_DIR="$RUNNER_TEMP/context" RESULTS_DIR="$RUNNER_TEMP/results" \
+          CONFIRM_FILE="$RUNNER_TEMP/confirm/confirm.json" python3 -m crv.publish
+      - name: Report a publish failure (I11)
+        if: failure()
+        working-directory: reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.gate.outputs.pr }}
+          HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
+        run: python3 -m crv.publish --fail

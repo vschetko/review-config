@@ -180,39 +180,11 @@ review-config/
 | Secret `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token` |
 | Secret `ANTHROPIC_API_KEY` | optional; dedicated Console workspace with a spend limit |
 | Variable `CLAUDE_REVIEW_AUTH` | optional: `subscription` or `api` |
+| Variable `CLAUDE_REVIEW_DRY_RUN` | optional: `true` renders the review to the job summary and posts nothing |
 | `.github/claude-review.yml` | optional; validated against the strict schema (unknown keys fail the run); read from the default branch |
 | Pinned `review-config` SHA | bumped by hand on each release (Dependabot did not bump it in the sandbox, S8); the review footer warns if it falls behind |
 
-Caller:
-
-```yaml
-name: Claude review
-on:
-  pull_request:
-    types: [labeled]
-concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}
-  cancel-in-progress: false            # queue; never kill a run mid-publish
-jobs:
-  review:
-    if: >-
-      (github.event.label.name == 'claude-review' || github.event.label.name == 'claude-review-api')
-      && github.event.sender.type == 'User'
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && github.event.pull_request.state == 'open'
-    permissions:
-      contents: read
-      pull-requests: write
-      issues: write
-      statuses: write
-      checks: read
-    uses: vschetko/review-config/.github/workflows/review.yml@<40-char SHA>  # v1.0.0
-    with:
-      auth_mode: ${{ github.event.label.name == 'claude-review-api' && 'api' || vars.CLAUDE_REVIEW_AUTH || 'subscription' }}
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-```
+Caller: [`templates/caller.yml`](templates/caller.yml). It guards on the label, a User sender, a same-repo PR and an open PR; queues per PR (`cancel-in-progress: false`); grants `contents: read, actions: read, pull-requests: write, issues: write, statuses: write, checks: read` as the ceiling; and passes `auth_mode` plus `dry_run` (repo variable `CLAUDE_REVIEW_DRY_RUN=true`). `actions: read` lets `gate` count runs for the rate limits and `gather` verify the run behind a previous Round's state.
 
 Notes:
 - `gate` checks that the Maintainer is allowed: by default `github.repository_owner`, extendable in `config/defaults.json` only (never in the repo config). The reusable workflow checks out its own code with `job.workflow_repository` at `job.workflow_sha`, so the scripts always match the pinned workflow and the caller passes no second SHA (S7).
