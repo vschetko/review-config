@@ -79,8 +79,10 @@ def summary(name: str, res: dict) -> str:
     cls = "ok" if res["status"] == "ok" else res["failure"]["class"]
     found = len(res["output"]["candidates"]) if res["status"] == "ok" else 0
     cost = u.get("cost_usd")
+    detail = "" if res["status"] == "ok" else res["failure"].get("detail") or ""
     return f"{name}: {cls}, {found} Candidate(s), {u.get('turns', 0)} turn(s)" + \
-        (f", ~${cost:.2f} API-equivalent" if isinstance(cost, (int, float)) else "")
+        (f", ~${cost:.2f} API-equivalent" if isinstance(cost, (int, float)) else "") + \
+        (f" ({detail})" if detail else "")
 
 
 def main() -> int:

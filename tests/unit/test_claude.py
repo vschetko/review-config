@@ -45,7 +45,8 @@ class RunTest(unittest.TestCase):
 
         def run(argv, env):
             calls.append((argv, env))
-            return seq.pop(0) if len(seq) > 1 else seq[0]
+            code, out = seq.pop(0) if len(seq) > 1 else seq[0]
+            return code, out, ""
         return run, calls
 
     def go(self, runner, errors=lambda o: []):
@@ -71,6 +72,21 @@ class RunTest(unittest.TestCase):
             out = self.go(r)
             self.assertEqual((out.cls, out.output), ("credential_leak", None))
             self.assertNotIn(leak, json.dumps(claude.result(out)))
+
+    def test_stderr_diagnostic_is_short_and_never_the_credential(self):
+        def run(argv, env):
+            return 1, "", "Error: --json-schema is not a valid JSON Schema\nstack..."
+        out = claude.run(["x"], {}, CRED, lambda o: [], runner=run, sleep=lambda s: None)
+        self.assertEqual((out.cls, out.detail), ("no_output", "exit 1, no JSON; Error: --json-schema is not a valid JSON Schema"))
+        self.assertIn("withheld", claude.diagnostic(f"token {CRED}", CRED))
+
+    def test_schema_meta_keys_are_dropped_for_the_cli(self):
+        schema = json.load(open("schema/candidates.schema.json"))
+        self.assertIn("$schema", schema)
+        argv = claude.cli_args("p", schema, {"model": "m", "effort": "low", "max_turns": 1, "budget_usd": 1}, [])
+        sent = json.loads(argv[argv.index("--json-schema") + 1])
+        self.assertNotIn("$schema", sent)
+        self.assertEqual(sent["properties"], schema["properties"])
 
     def test_command_lines(self):
         job = {"model": "claude-opus-5-5", "effort": "medium", "max_turns": 15, "budget_usd": 1.5}
