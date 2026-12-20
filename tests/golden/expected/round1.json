@@ -1,0 +1,113 @@
+{
+  "body": "## Claude review · Round 1\n\n| Aspect | Outcome |\n|---|---|\n| Correctness | 🔴 blocking (1 major) |\n| Tests | 🟡 minor only (1 minor) |\n| Performance | ✅ clean |\n| Style | 🟡 minor only (1 minor) |\n| Security | 🔴 blocking (1 blocker, 1 major) |\n| Docs compliance | 🔴 blocking (1 major) |\n| Database impact | ➖ not triggered |\n| API compatibility | ➖ not triggered |\n| Operations | ➖ not triggered |\n\n### Findings outside the diff\n\n- 🟡 **minor** · Style · `R1-6` · `app/models/user.rb:30` — Name contradicts the glossary\n  The glossary calls this a **Round**, see https://github.com/vschetko/review-sandbox/blob/main/GLOSSARY.md and ping `@someone`.\n\n### Docs compliance\n\n| Doc | Status | Note |\n|---|---|---|\n| `docs/adr/0003-pagination.md` | 🟠 Doc mismatch | Page size 20 vs 25. |\n| `README.md` | ✅ complies | Setup steps unchanged. |\n\n### Doc changes in this PR\n\n- `docs/adr/0003-pagination.md` (+4 −1)\n\n---\n<sub>Round 1 · reviewed `dddddddddddd` · Subscription mode · `claude-opus-5-5` · reviewer `ffffffffffff` · 0 Candidate(s) not posted · [run](https://github.com/vschetko/review-sandbox/actions/runs/1001)</sub>\n<sub>1 Doc over the Docs budget: docs/huge.md</sub>\n\n<!-- crv:state v1 run=1001 eNqtlNtu1DAQhl/FGi7KIdsm3RZQJC5AXCIORVy1FZo4k42pYxvbKYTVSjwRD8WTMM6C2EBUbaXmxuORPfP9v0dZQ6NMrcwqQHm+BgyOZIQSAsneqzhABvRVkncp+SGQP/zSkqf7F2CwI/FMHNxbO/TYhfPy8+Xm4AIe8BVV8+mzYlFwfEUDlKbXOgOtDEFZHGfgMLZ8BJ07ktZEb7UmH456bhA+/s0c+oorBLqmkaWESlt5RT4lI8aeocE6MryPKmouDu/fvRJVr3QUjbed2LLBJtvRJq33HBkKYSLP4YrEQxHUNxKPRLGj43hOx+lERmdr0lsF/1F3+MnexPymaRbVsLCGhDKMvFIGo7Jmij37JKoRWHd86+f3HzvAyz/AUKlalQkQGatM+S39ckKPt2Z+wXWTi4yJWvx+MiFb9ltGfsWkRLInUw21lWEhbee0QiNpT/tP5ux/emf2v02Nx7a1aprEPo7O85dnIs/z5VRBpBD3HZvTOe6TW8yNMjeCv7Yi4YjGehFbEhp5k3D+GZw46H2tfjyHvMzvDjn9NcZpwVrJGEbulbYhoB9gc5lBS5hY6j0/ru08lE8y8LY3fLPgqDe85jmH1xxsfgGhfpib -->",
+  "comments": [
+    {
+      "path": "app/controllers/users_controller.rb",
+      "line": 12,
+      "side": "RIGHT",
+      "body": "<!-- crv:finding:R1-1 -->\n🔴 **blocker** · Security · `R1-1`\n\n**SQL built from params**\n\nInterpolates `params[:q]` into SQL.\n\n**Failure scenario:** q = `' OR 1=1 --` returns every user."
+    },
+    {
+      "path": "app/models/user.rb",
+      "line": 5,
+      "side": "RIGHT",
+      "body": "<!-- crv:finding:R1-2 -->\n🟠 **major** · Correctness · `R1-2`\n\n**Off-by-one in pagination**\n\nThe last page is skipped.\n\n**Failure scenario:** 21 items, size 10: page 3 is never shown."
+    },
+    {
+      "path": "app/a.rb",
+      "line": 3,
+      "side": "RIGHT",
+      "body": "<!-- crv:finding:R1-3 -->\n🟠 **major** · Security · `R1-3`\n\n**Bidirectional control characters in code**\n\nLine 3 contains U+202E (RIGHT-TO-LEFT OVERRIDE). Code can render differently from how it runs (Trojan Source)."
+    },
+    {
+      "path": "app/models/user.rb",
+      "line": 8,
+      "side": "RIGHT",
+      "body": "<!-- crv:finding:R1-4 -->\n🟠 **major** · Docs compliance · `R1-4`\n\n**Page size differs from ADR 0003**\n\nADR 0003 fixes the page size at 25; the code uses 20.\n\n**Failure scenario:** 21 items, size 10: page 3 is never shown.\n\n**Source:** `docs/adr/0003-pagination.md` › Decision"
+    },
+    {
+      "path": "app/models/user.rb",
+      "line": 45,
+      "side": "RIGHT",
+      "body": "<!-- crv:finding:R1-5 -->\n🟡 **minor** · Tests · `R1-5`\n\n**No test for the last page**\n\n`paginate` has no spec covering a partial last page.\n\n```suggestion\nit 'shows the last page' do\n  expect(page(3)).to eq([21])\nend\n```",
+      "start_line": 42,
+      "start_side": "RIGHT"
+    }
+  ],
+  "fixed": [],
+  "state": {
+    "v": 1,
+    "run": 1001,
+    "round": 1,
+    "pr": 7,
+    "head": "dddddddddddddddddddddddddddddddddddddddd",
+    "findings": [
+      {
+        "id": "R1-1",
+        "aspect": "security",
+        "severity": "blocker",
+        "title": "SQL built from params",
+        "path": "app/controllers/users_controller.rb",
+        "line": 12,
+        "excerpt": "User.where(\"name = '#{params[:q]}'\")",
+        "status": "open",
+        "key": null
+      },
+      {
+        "id": "R1-2",
+        "aspect": "correctness",
+        "severity": "major",
+        "title": "Off-by-one in pagination",
+        "path": "app/models/user.rb",
+        "line": 5,
+        "excerpt": "page * size + 1",
+        "status": "open",
+        "key": null
+      },
+      {
+        "id": "R1-3",
+        "aspect": "security",
+        "severity": "major",
+        "title": "Bidirectional control characters in code",
+        "path": "app/a.rb",
+        "line": 3,
+        "excerpt": "if admin ‮",
+        "status": "open",
+        "key": "bidi:app/a.rb:3"
+      },
+      {
+        "id": "R1-4",
+        "aspect": "docs-compliance",
+        "severity": "major",
+        "title": "Page size differs from ADR 0003",
+        "path": "app/models/user.rb",
+        "line": 8,
+        "excerpt": "page * size + 1",
+        "status": "open",
+        "key": null
+      },
+      {
+        "id": "R1-5",
+        "aspect": "tests",
+        "severity": "minor",
+        "title": "No test for the last page",
+        "path": "app/models/user.rb",
+        "line": 45,
+        "excerpt": "page * size + 1",
+        "status": "open",
+        "key": null
+      },
+      {
+        "id": "R1-6",
+        "aspect": "style",
+        "severity": "minor",
+        "title": "Name contradicts the glossary",
+        "path": "app/models/user.rb",
+        "line": 30,
+        "excerpt": "page * size + 1",
+        "status": "open",
+        "key": null
+      }
+    ]
+  }
+}

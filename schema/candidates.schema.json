@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Candidates from one Aspect group",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "candidates",
+    "docs_compliance"
+  ],
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "aspect",
+          "kind",
+          "severity",
+          "title",
+          "description",
+          "path",
+          "line",
+          "start_line",
+          "evidence",
+          "failure_scenario",
+          "source",
+          "suggestion"
+        ],
+        "properties": {
+          "aspect": {
+            "type": "string",
+            "description": "One of the Aspects this group assesses."
+          },
+          "kind": {
+            "enum": [
+              "defect",
+              "doc-mismatch",
+              "missing",
+              "doc-conflict"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "blocker",
+              "major",
+              "minor",
+              "nit"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "One line, at most 120 characters."
+          },
+          "description": {
+            "type": "string",
+            "description": "What is wrong and why, at most 2000 characters."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path of a changed file in the head tree."
+          },
+          "line": {
+            "type": "integer",
+            "description": "Line in the head version of the file."
+          },
+          "start_line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "First line of a multi-line range, or null."
+          },
+          "evidence": {
+            "type": "string",
+            "description": "The code excerpt the Finding is about, quoted exactly from the head tree."
+          },
+          "failure_scenario": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for blocker and major: concrete inputs and the wrong outcome."
+          },
+          "source": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "ref",
+              "heading"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "doc",
+                  "ticket"
+                ]
+              },
+              "ref": {
+                "type": "string"
+              },
+              "heading": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "description": "Required for doc-mismatch, missing and doc-conflict."
+          },
+          "suggestion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Replacement code for the lines start_line..line, at most 40 lines, or null."
+          }
+        }
+      }
+    },
+    "docs_compliance": {
+      "type": "array",
+      "description": "Docs compliance group only; empty for every other group.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "doc",
+          "status",
+          "note"
+        ],
+        "properties": {
+          "doc": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "complies",
+              "mismatch",
+              "missing",
+              "conflict",
+              "not-applicable"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

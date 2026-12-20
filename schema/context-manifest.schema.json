@@ -1,0 +1,515 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Context manifest written by gather",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "repo",
+    "pr",
+    "run_id",
+    "run_url",
+    "reviewer_sha",
+    "round",
+    "base_sha",
+    "merge_base",
+    "head_sha",
+    "auth_mode",
+    "model",
+    "dry_run",
+    "settings",
+    "files",
+    "groups",
+    "aspects",
+    "docs",
+    "skipped",
+    "previous",
+    "deterministic"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"
+    },
+    "pr": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "run_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "run_url": {
+      "type": "string",
+      "pattern": "^https://github\\.com/"
+    },
+    "reviewer_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999
+    },
+    "base_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "merge_base": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "head_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "auth_mode": {
+      "enum": [
+        "subscription",
+        "api"
+      ]
+    },
+    "model": {
+      "type": "string",
+      "pattern": "^[a-z0-9.-]+$"
+    },
+    "dry_run": {
+      "type": "boolean"
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nits"
+      ],
+      "properties": {
+        "nits": {
+          "type": "boolean"
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "old_path",
+          "status",
+          "language",
+          "reviewable",
+          "reason",
+          "additions",
+          "deletions",
+          "hunks"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "old_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "added",
+              "modified",
+              "deleted",
+              "renamed",
+              "typechange"
+            ]
+          },
+          "language": {
+            "enum": [
+              "ruby",
+              "go",
+              "typescript",
+              "other"
+            ]
+          },
+          "reviewable": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "additions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deletions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hunks": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "maxItems": 9,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "aspects"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,40}$"
+          },
+          "aspects": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,40}$"
+            }
+          }
+        }
+      }
+    },
+    "aspects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "triggered"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,40}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "triggered": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "docs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shortlist",
+        "skipped",
+        "changed"
+      ],
+      "properties": {
+        "shortlist": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "additions",
+              "deletions"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "additions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "deletions": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 300
+      }
+    },
+    "previous": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "round",
+        "run_id",
+        "reviewed_sha",
+        "findings"
+      ],
+      "properties": {
+        "round": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "run_id": {
+          "type": "integer"
+        },
+        "reviewed_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "aspect",
+              "severity",
+              "title",
+              "path",
+              "line",
+              "excerpt",
+              "status",
+              "was",
+              "key",
+              "thread",
+              "acknowledged",
+              "evidence"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^R[0-9]{1,3}-[0-9]{1,4}$"
+              },
+              "aspect": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,40}$"
+              },
+              "severity": {
+                "enum": [
+                  "blocker",
+                  "major",
+                  "minor",
+                  "nit"
+                ]
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "excerpt": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "status": {
+                "enum": [
+                  "open",
+                  "acknowledged"
+                ],
+                "description": "Status now: acknowledged if a Maintainer acknowledged it since, else as stored."
+              },
+              "key": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "thread": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "required": [
+                  "comment_id",
+                  "url"
+                ],
+                "properties": {
+                  "comment_id": {
+                    "type": "integer"
+                  },
+                  "url": {
+                    "type": "string",
+                    "pattern": "^https://github\\.com/"
+                  }
+                }
+              },
+              "acknowledged": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "required": [
+                  "by",
+                  "how",
+                  "reason"
+                ],
+                "properties": {
+                  "by": {
+                    "type": "string"
+                  },
+                  "how": {
+                    "enum": [
+                      "ack",
+                      "resolved"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "evidence": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "file_changed",
+                  "excerpt_present"
+                ],
+                "properties": {
+                  "file_changed": {
+                    "type": "boolean"
+                  },
+                  "excerpt_present": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "was": {
+                "enum": [
+                  "open",
+                  "acknowledged"
+                ],
+                "description": "Status stored by the previous Round."
+              }
+            }
+          }
+        }
+      }
+    },
+    "deterministic": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "aspect",
+          "kind",
+          "severity",
+          "title",
+          "description",
+          "path",
+          "line",
+          "evidence"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "aspect": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,40}$"
+          },
+          "kind": {
+            "enum": [
+              "defect"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "blocker",
+              "major",
+              "minor"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "evidence": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      }
+    }
+  }
+}

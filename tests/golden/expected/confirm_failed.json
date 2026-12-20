@@ -1,0 +1,3 @@
+{
+  "failure": "## Claude review · failed\n\nThe confirm job failed, so no Findings are posted (unconfirmed Findings are never shown).\n\nNo Findings were posted. [Run log](https://github.com/vschetko/review-sandbox/actions/runs/1001) · Round 1 · `dddddddddddd`"
+}
