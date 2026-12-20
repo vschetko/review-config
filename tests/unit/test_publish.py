@@ -142,6 +142,13 @@ class StubTest(unittest.TestCase):
         self.assertEqual(next(x["outcome"] for x in r.scorecard if x["id"] == "security"), "failed")
         self.assertEqual(stub.confirm(m, results, {"confirm"})["status"], "failed")
 
+    def test_stub_maps_onto_acknowledged_so_build_drops_it(self):
+        m = manifest(round=2, previous=previous(prev_finding("R1-1", status="acknowledged")))
+        m["previous"]["findings"][0]["title"] = "[stub] Example Finding from the core group"
+        results = {g["id"]: stub.assess(m, g["id"], set()) for g in m["groups"]}
+        r = build(m, results, stub.confirm(m, results, set()))
+        self.assertEqual((len(r.new), r.dropped["acknowledged"]), (2, 1))
+
 
 if __name__ == "__main__":
     unittest.main()
