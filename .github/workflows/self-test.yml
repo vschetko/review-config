@@ -1,0 +1,30 @@
+name: self-test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: self-test-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: self-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Python version
+        run: python3 --version
+      - name: Unit and golden tests
+        run: python3 -m unittest discover -s tests -t . -v
+      - name: Install pinned linters
+        run: ci/install-tools.sh "$RUNNER_TEMP/bin"
+      - name: actionlint
+        run: '"$RUNNER_TEMP/bin/actionlint" -color'
+      - name: zizmor
+        run: '"$RUNNER_TEMP/bin/zizmor" --offline --format plain .'

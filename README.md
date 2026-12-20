@@ -6,7 +6,7 @@ A Maintainer adds the `claude-review` label to a pull request. A **Review** then
 
 ## Status
 
-**Planning done, spike verified, implementation not started.** Nothing here is callable yet.
+**Phase 2 in progress:** the deterministic pipeline, with a stub in place of the model. Nothing here is callable yet.
 
 - [PLAN.md](PLAN.md): the full plan, with invariants, threat model, spike evidence and phases
 - [GLOSSARY.md](GLOSSARY.md): the terms used everywhere in this repo
@@ -15,3 +15,12 @@ A Maintainer adds the `claude-review` label to a pull request. A **Review** then
 ## Design in one paragraph
 
 The workflow, not the model, decides what runs. Claude runs read-only (`--restricted`, only `Read`/`Grep`/`Glob`, no GitHub token, in a read-only container) and returns structured JSON. Small deterministic jobs gather the inputs and post the output. Everything the model writes is validated, clamped and sanitized before it is posted, and a Review never blocks a merge. See [ADR 0001](docs/adr/0001-reviewer-is-read-only.md) and [ADR 0002](docs/adr/0002-workflow-orchestrates-aspects-cli-in-container.md).
+
+## Development
+
+Python 3.12+, standard library only. No install step.
+
+```
+python3 -m unittest discover -s tests -t .
+ci/install-tools.sh /tmp/crv-bin && /tmp/crv-bin/actionlint && /tmp/crv-bin/zizmor --offline .
+```
