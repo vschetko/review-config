@@ -53,6 +53,19 @@ class PromptTest(unittest.TestCase):
         self.assertIn("whose `language` is `ruby`", text)
         self.assertIn("only blocker and major", text)
 
+    def test_language_notes_follow_the_changed_files(self):
+        m = manifest()
+        m["files"] = [file("server/main.go", language="go"), file("web/app.tsx", language="typescript"),
+                      file("tool.py", language="other")]
+        text = prompt.assess(m, "security", lambda i: None)
+        self.assertIn("# Go notes", text)
+        self.assertIn("# TypeScript and JavaScript notes", text)
+        self.assertNotIn("# Ruby and Rails notes", text)
+        m["groups"][0] = {"id": "core-go", "aspects": ["correctness", "tests", "performance", "style"], "language": "go"}
+        text = prompt.assess(m, "core-go", lambda i: None)
+        self.assertIn("# Go notes", text)
+        self.assertNotIn("# TypeScript", text)
+
     def test_confirm_input_ids_match_build(self):
         bad = cand(path="not/in/diff.rb")
         results = {"core": group(bad, cand(line=6)), "security": {"status": "failed"}, "docs-compliance": group()}
