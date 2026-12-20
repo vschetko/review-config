@@ -1,0 +1,14 @@
+{
+  "model": "claude-opus-5-5",
+  "cli_version": "2.1.352",
+  "labels": {"subscription": "claude-review", "api": "claude-review-api"},
+  "status_context": "claude-review",
+  "maintainers": [],
+  "limits": {
+    "per_pr_24h": 10,
+    "per_repo_24h": 30,
+    "max_changed_lines": 20000,
+    "split_lines": 3000,
+    "max_files": 3000
+  }
+}
