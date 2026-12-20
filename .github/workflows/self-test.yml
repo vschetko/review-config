@@ -30,3 +30,8 @@ jobs:
         run: '"$RUNNER_TEMP/bin/actionlint" -color'
       - name: zizmor
         run: '"$RUNNER_TEMP/bin/zizmor" --offline --format plain .'
+      - name: Build the reviewer container and check the pinned CLI starts (no model call)
+        run: |
+          docker build -q -t crv-reviewer:local container
+          docker run --rm --read-only --user 1000:1000 --tmpfs /tmp --tmpfs /home/claude -e HOME=/home/claude \
+            crv-reviewer:local claude --version

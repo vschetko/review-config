@@ -33,6 +33,7 @@ class Env:
         self.gather_result = env.get("GATHER_RESULT", "")
         self.summary = env.get("GITHUB_STEP_SUMMARY")
         self.dry_run = env.get("DRY_RUN") == "true"
+        self.stub = env.get("STUB_MODELS") == "true"
 
 
 def _load(path: Path):
@@ -112,6 +113,36 @@ def reply_fixed(gh: GitHub, e: Env, review: Review, manifest: dict) -> int:
     return n
 
 
+def stop_message(results: list[dict], manifest: dict) -> str | None:
+    """A model-job failure that stops the whole run (§13), as the message to show, or None."""
+    classes = {(r.get("failure") or {}).get("class") for r in results if r and r.get("status") == "failed"}
+    mode = manifest["auth_mode"]
+    secret = "CLAUDE_CODE_OAUTH_TOKEN" if mode == "subscription" else "ANTHROPIC_API_KEY"
+    if "credential_leak" in classes:
+        return ("A model job's output contained its own credential, so it was discarded and nothing is posted. "
+                f"Rotate the `{secret}` secret.")
+    if "credential_missing" in classes:
+        return f"The `{secret}` secret is not set for this repository."
+    if "credential_rejected" in classes:
+        return (f"The `{secret}` secret was rejected."
+                + (" Create a new token with `claude setup-token` (tokens last one year)." if mode == "subscription" else ""))
+    if "model_unavailable" in classes:
+        return f"The pinned model `{manifest['profile']['assess']['model']}` is not available for this credential."
+    if "limit_reached" in classes:
+        return ("Subscription limit reached (it is shared with your own Claude use). Wait for the reset, or re-run "
+                "with the `claude-review-api` label." if mode == "subscription" else "API rate or spend limit reached.")
+    return None
+
+
+def usage_note(results: list[dict]) -> str | None:
+    turns = sum((r.get("usage") or {}).get("turns") or 0 for r in results if r)
+    costs = [(r.get("usage") or {}).get("cost_usd") for r in results if r]
+    costs = [c for c in costs if isinstance(c, (int, float))]
+    if not turns and not costs:
+        return None
+    return f"Model usage: {turns} turn(s)" + (f", about ${sum(costs):.2f} at API prices" if costs else "") + "."
+
+
 def _describe(review: Review) -> str:
     blocking = sum(1 for r in review.scorecard if r["outcome"] == "blocking")
     failed = [r["name"] for r in review.scorecard if r["outcome"] == "failed"]
@@ -136,7 +167,16 @@ def run(gh: GitHub, e: Env) -> str:
     e.dry_run = e.dry_run or manifest["dry_run"]
     groups = {g["id"]: _load(e.results / f"{g['id']}.json") or {"status": "failed"} for g in manifest["groups"]}
     confirm = _load(e.confirm)
+    stopped = stop_message(list(groups.values()) + [confirm or {}], manifest)
+    if stopped:
+        fail(gh, e, stopped, manifest)
+        return "failed"
     review = build(manifest, groups, confirm)
+    note = usage_note(list(groups.values()) + [confirm or {}])
+    if note:
+        review.notes.append(note)
+    if e.stub:
+        review.notes.append("Stand-in model jobs: no model ran, so these Findings are examples, not a review.")
     if review.failure:
         fail(gh, e, review.failure, manifest)
         return "failed"

@@ -105,6 +105,15 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(run(f.client(), self.env()), "failed")
         self.assertEqual(f.made("POST", REVIEWS), [])
 
+    def test_subscription_limit_stops_the_run(self):
+        limit = {"status": "failed", "failure": {"class": "limit_reached", "detail": ""}}
+        self.write(manifest(), {"core": group(cand()), "security": limit, "docs-compliance": group()}, confirm(ok("core:1")))
+        f = self.fake()
+        self.assertEqual(run(f.client(), self.env()), "failed")
+        self.assertEqual(f.made("POST", REVIEWS), [])
+        self.assertIn("Subscription limit reached", f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"])
+        self.assertEqual(f.made("POST", STATUS)[-1][2]["state"], "error")
+
     def test_dry_run_posts_nothing(self):
         self.standard()
         f = self.fake()
