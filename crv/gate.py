@@ -189,7 +189,9 @@ def run(gh: GitHub, event: dict, inputs: Inputs, cfg: dict, now: datetime) -> Ga
         return g
     prof = config_mod.profile(cfg, mode)
     limits = prof["limits"]
-    per_pr, per_repo, next_at = count_runs(gh, inputs, pr, now)
+    # The rate limits protect Claude usage; stand-in runs use none (no secret, no model call), so they
+    # don't count against them. They stay Maintainer-only and claim the label first (I1, I5).
+    per_pr, per_repo, next_at = (0, 0, None) if inputs.stub_models else count_runs(gh, inputs, pr, now)
     if per_pr >= limits["per_pr_24h"] or per_repo >= limits["per_repo_24h"]:
         g.reason = "rate-limited"
         scope = (f"this pull request has had {per_pr} Reviews in the last 24 hours (limit {limits['per_pr_24h']})"

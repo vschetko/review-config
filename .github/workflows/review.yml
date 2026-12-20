@@ -103,6 +103,7 @@ jobs:
           BASE_SHA: ${{ needs.gate.outputs.base_sha }}
           AUTH_MODE: ${{ needs.gate.outputs.auth_mode }}
           DRY_RUN: ${{ inputs.dry_run }}
+          STUB_MODELS: ${{ inputs.stub_models }}
           REVIEWER_SHA: ${{ job.workflow_sha }}
         run: |
           CONTEXT_DIR="$RUNNER_TEMP/context" REPO_DIR="$GITHUB_WORKSPACE/repo" BASE_DIR="$RUNNER_TEMP/base" \

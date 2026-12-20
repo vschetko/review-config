@@ -124,6 +124,14 @@ class VisibleStopsTest(unittest.TestCase):
         self.assertTrue(go(fake(), i=inputs(has_oauth_token=False, stub_models=True)).proceed)
         self.assertEqual(go(fake(), i=inputs(has_oauth_token=False)).reason, "auth-config")
 
+    def test_stand_in_runs_are_exempt_from_rate_limits(self):
+        f = fake(run_pages=runs(3, n_other=50))
+        self.assertTrue(go(f, i=inputs(stub_models=True)).proceed)
+        self.assertEqual(f.made("GET", RUNS_PATH), [])                 # not even counted
+        self.assertEqual(go(fake(run_pages=runs(3)), i=inputs()).reason, "rate-limited")
+        f = fake(files=[{"filename": "a.rb", "changes": 1501}])         # the size limit still applies
+        self.assertEqual(go(f, i=inputs(stub_models=True)).reason, "too-large")
+
     def test_rate_limit_per_pr(self):
         f = fake(run_pages=runs(3))
         g = go(f)
