@@ -63,6 +63,11 @@ class Git:
         patch = self.run(*PATCH_ARGS, a, b)
         return parse(raw, patch), patch
 
+    def is_ancestor(self, a: str, b: str) -> bool:
+        proc = subprocess.run(["git", *BASE_ARGS, "merge-base", "--is-ancestor", check_sha(a), check_sha(b)],
+                              cwd=self.dir, env=self.env, capture_output=True, timeout=self.timeout)
+        return proc.returncode == 0
+
     def changed_paths(self, a: str, b: str) -> set[str]:
         out = self.run("diff", "--no-ext-diff", "--name-only", "-z", "--no-renames", check_sha(a), check_sha(b))
         return {p.decode("utf-8", "replace") for p in out.split(b"\0") if p}

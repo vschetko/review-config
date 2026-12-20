@@ -115,6 +115,15 @@ def acknowledgements(thread_nodes: list[dict], issue_comments: list[dict], maint
     return by_id, acks
 
 
+def assessed(state: dict) -> list[str]:
+    """Aspects the previous Round assessed successfully. States written before this field existed
+    have none, which makes the next Round review the whole pull request."""
+    value = state.get("assessed")
+    if not isinstance(value, list) or len(value) > 20:
+        return []
+    return [a for a in value if isinstance(a, str) and re.fullmatch(r"[a-z0-9-]{1,40}", a)]
+
+
 def _norm(text: str) -> str:
     return " ".join(text.split())
 

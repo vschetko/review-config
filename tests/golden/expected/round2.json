@@ -1,5 +1,5 @@
 {
-  "body": "## Claude review · Round 2\n\n| Aspect | Outcome |\n|---|---|\n| Correctness | ✅ clean |\n| Tests | 🟡 minor only (1 minor) |\n| Performance | ✅ clean |\n| Style | ✅ clean |\n| Security | 🔴 blocking (1 blocker) |\n| Docs compliance | ✅ clean |\n| Database impact | ➖ not triggered |\n| API compatibility | ➖ not triggered |\n| Operations | ➖ not triggered |\n\n**Since Round 1:** 1 fixed · 1 acknowledged · 2 still open · 0 new\n\n- Fixed: `R1-1` 🟠 Earlier R1-1 · `app/models/user.rb:5` ([thread](https://github.com/vschetko/review-sandbox/pull/7#discussion_r1))\n- Acknowledged: `R1-3` 🟡 Earlier R1-3 · `app/models/user.rb:5` ([thread](https://github.com/vschetko/review-sandbox/pull/7#discussion_r3))\n- Still open: `R1-2` 🟡 Earlier R1-2 · `app/models/user.rb:46` ([thread](https://github.com/vschetko/review-sandbox/pull/7#discussion_r2))\n- Still open: `R1-4` 🔴 Earlier R1-4 · `app/models/user.rb:5` ([thread](https://github.com/vschetko/review-sandbox/pull/7#discussion_r4))\n\n---\n<sub>Round 2 · reviewed `dddddddddddd` · Subscription mode · `claude-opus-5-5` · reviewer `ffffffffffff` · 0 Candidate(s) not posted · 1 \"fixed\" claim(s) rejected: the code they point at is unchanged · [run](https://github.com/vschetko/review-sandbox/actions/runs/1001)</sub>\n\n<!-- crv:state v1 run=1001 eNqlkM1OwzAQhF/F2iMY2rQBJN95Aa6oB9deUitb2/JP6Y/y7t30FEElIuHTeOyZ/bQX+HLeOt9lUJ8X0DmiKaCgYC4ZJODRYIqjE3WH4kFkd0bxKBp+c5btj+ZpxbrHEyhfiSSQ8wiqfZUcKTv+omNc7INFyouaMT2nLQcyHjC5winYOx/SaBVdKnNAiOj5XlwhboJ3nchhErdRg5xQZjT1VjIFDWSF4XETwvYe4ctswC0F0+NMxPYHYjkR/sW3/h/frwVq0/vwTWg7tPcp1zBsJOxQjwR25uGqmEC9SUihek6uWFUPqlkuGwkHFsMVV+2+gg== -->",
+  "body": "## Claude review · Round 2\n\n| Aspect | Outcome |\n|---|---|\n| Correctness | ✅ clean |\n| Tests | 🟡 minor only (1 minor) |\n| Performance | ✅ clean |\n| Style | ✅ clean |\n| Security | 🔴 blocking (1 blocker) |\n| Docs compliance | ✅ clean |\n| Database impact | ➖ not triggered |\n| API compatibility | ➖ not triggered |\n| Operations | ➖ not triggered |\n\n**Since Round 1:** 1 fixed · 1 acknowledged · 2 still open · 0 new\n\n- Fixed: `R1-1` 🟠 Earlier R1-1 · `app/models/user.rb:5` ([thread](https://github.com/vschetko/review-sandbox/pull/7#discussion_r1))\n- Acknowledged: `R1-3` 🟡 Earlier R1-3 · `app/models/user.rb:5` ([thread](https://github.com/vschetko/review-sandbox/pull/7#discussion_r3))\n- Still open: `R1-2` 🟡 Earlier R1-2 · `app/models/user.rb:46` ([thread](https://github.com/vschetko/review-sandbox/pull/7#discussion_r2))\n- Still open: `R1-4` 🔴 Earlier R1-4 · `app/models/user.rb:5` ([thread](https://github.com/vschetko/review-sandbox/pull/7#discussion_r4))\n\n---\n<sub>Round 2 · reviewed `dddddddddddd` · Subscription mode · lean profile · `claude-opus-5-5` (medium), confirm `claude-sonnet-5-5` (low) · reviewer `ffffffffffff` · 0 Candidate(s) not posted · 1 \"fixed\" claim(s) rejected: the code they point at is unchanged · [run](https://github.com/vschetko/review-sandbox/actions/runs/1001)</sub>\n\n<!-- crv:state v1 run=1001 eNql0s1OwzAMAOBXqXyEjK1bYVLuvABXxCFLvC5amkROOihT3x23qkQFE6pE1IPr/PjLzxVUSsifAfkKOhChzp4TIMAEnVY6NNFZ5TVyJiIdAzXTX0Ldks3dEObODamMKSd4E3C03lhfJ171yiUirwpy6haAHxopDpmoaizuimQ/sbgvSu6zLIGXcrXl+IwdSN86J8BZjyCrJ0aofOIhKsZ1Ewy6tG4T0gMdRtIFR5KExvpAI03llh0QIvqBaDNTJTwrchapGEv1Yqac7esbGpwpNJebCatbwsfFwIML+owLidUP4nTef/p2//P9OkClzz68OzQ1v5abyh30fPcnVIPALGzDuyKQewEUWs8ztxy1HmS52ZQCLhz0X6bO3L0= -->",
   "comments": [],
   "fixed": [
     "R1-1"
@@ -10,6 +10,14 @@
     "round": 2,
     "pr": 7,
     "head": "dddddddddddddddddddddddddddddddddddddddd",
+    "assessed": [
+      "correctness",
+      "docs-compliance",
+      "performance",
+      "security",
+      "style",
+      "tests"
+    ],
     "findings": [
       {
         "id": "R1-2",

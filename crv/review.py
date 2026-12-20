@@ -145,7 +145,8 @@ def build(manifest: dict, groups: dict[str, dict], confirm: dict | None) -> Revi
     previous = {p["id"]: p for p in (manifest["previous"] or {}).get("findings", [])}
     round_no = manifest["round"]
 
-    if not manifest["groups"]:
+    no_change = manifest["scope"]["kind"] == "none"
+    if not manifest["groups"] and not no_change:
         review.nothing_to_review = True
 
     # 1. Group results: a group whose output is missing or invalid counts as failed (I7).
@@ -171,7 +172,7 @@ def build(manifest: dict, groups: dict[str, dict], confirm: dict | None) -> Revi
     if group_aspects and len(failed) == len(group_aspects):
         review.failure = "Every Aspect group failed, so there are no Findings to report."
         return review
-    if candidates or previous:
+    if (candidates or previous) and not no_change:
         if confirm is None or confirm.get("status") != "ok" or CONFIRMED_SCHEMA.errors(confirm.get("output")):
             review.failure = "The confirm job failed, so no Findings are posted (unconfirmed Findings are never shown)."
             return review
@@ -280,11 +281,17 @@ def build(manifest: dict, groups: dict[str, dict], confirm: dict | None) -> Revi
 
     # 6. Scorecard (I7): built from job results, never from the model.
     review.scorecard = _scorecard(manifest, failed, review)
+    carried = set((manifest["previous"] or {}).get("assessed", [])) if no_change else set()
+    if no_change:
+        review.notes.append(f"No reviewable changes since Round {round_no - 1}: no model ran, and earlier Findings "
+                            "keep their status unless a Maintainer acknowledged them.")
     review.notes += manifest["skipped"]
 
     # 7. State for the next Round: open and acknowledged Findings only.
     review.state = {
         "v": 1, "run": manifest["run_id"], "round": round_no, "pr": manifest["pr"], "head": manifest["head_sha"],
+        "assessed": sorted({r["id"] for r in review.scorecard if r["outcome"] not in ("failed", "not triggered")}
+                           | (carried & {r["id"] for r in review.scorecard if r["outcome"] != "not triggered"})),
         "findings": [_state_entry(f.__dict__, f.id, "open") for f in review.new]
         + [_state_entry(p, p["id"], "open") for p in review.still_open]
         + [_state_entry(p, p["id"], "acknowledged") for p in previous.values() if p["status"] == "acknowledged"],
@@ -304,6 +311,10 @@ def _scorecard(manifest: dict, failed: set[str], review: Review) -> list[dict]:
     for g in manifest["groups"]:
         for a in g["aspects"]:
             groups_of.setdefault(a, []).append(g["id"])
+    if manifest["scope"]["kind"] == "none":
+        # No model ran: an Aspect counts as assessed only if the previous Round assessed it (I7).
+        for a in (manifest["previous"] or {}).get("assessed", []):
+            groups_of.setdefault(a, ["(previous Round)"])
     active = [(f.aspect, f.severity) for f in review.new] + [(p["aspect"], p["severity"]) for p in review.still_open]
     for a in manifest["aspects"]:
         counts = {s: sum(1 for asp, sev in active if asp == a["id"] and sev == s) for s in RANK}

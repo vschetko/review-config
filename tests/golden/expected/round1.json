@@ -1,5 +1,5 @@
 {
-  "body": "## Claude review · Round 1\n\n| Aspect | Outcome |\n|---|---|\n| Correctness | 🔴 blocking (1 major) |\n| Tests | 🟡 minor only (1 minor) |\n| Performance | ✅ clean |\n| Style | 🟡 minor only (1 minor) |\n| Security | 🔴 blocking (1 blocker, 1 major) |\n| Docs compliance | 🔴 blocking (1 major) |\n| Database impact | ➖ not triggered |\n| API compatibility | ➖ not triggered |\n| Operations | ➖ not triggered |\n\n### Findings outside the diff\n\n- 🟡 **minor** · Style · `R1-6` · `app/models/user.rb:30` — Name contradicts the glossary\n  The glossary calls this a **Round**, see https://github.com/vschetko/review-sandbox/blob/main/GLOSSARY.md and ping `@someone`.\n\n### Docs compliance\n\n| Doc | Status | Note |\n|---|---|---|\n| `docs/adr/0003-pagination.md` | 🟠 Doc mismatch | Page size 20 vs 25. |\n| `README.md` | ✅ complies | Setup steps unchanged. |\n\n### Doc changes in this PR\n\n- `docs/adr/0003-pagination.md` (+4 −1)\n\n---\n<sub>Round 1 · reviewed `dddddddddddd` · Subscription mode · `claude-opus-5-5` · reviewer `ffffffffffff` · 0 Candidate(s) not posted · [run](https://github.com/vschetko/review-sandbox/actions/runs/1001)</sub>\n<sub>1 Doc over the Docs budget: docs/huge.md</sub>\n\n<!-- crv:state v1 run=1001 eNqtlNtu1DAQhl/FGi7KIdsm3RZQJC5AXCIORVy1FZo4k42pYxvbKYTVSjwRD8WTMM6C2EBUbaXmxuORPfP9v0dZQ6NMrcwqQHm+BgyOZIQSAsneqzhABvRVkncp+SGQP/zSkqf7F2CwI/FMHNxbO/TYhfPy8+Xm4AIe8BVV8+mzYlFwfEUDlKbXOgOtDEFZHGfgMLZ8BJ07ktZEb7UmH456bhA+/s0c+oorBLqmkaWESlt5RT4lI8aeocE6MryPKmouDu/fvRJVr3QUjbed2LLBJtvRJq33HBkKYSLP4YrEQxHUNxKPRLGj43hOx+lERmdr0lsF/1F3+MnexPymaRbVsLCGhDKMvFIGo7Jmij37JKoRWHd86+f3HzvAyz/AUKlalQkQGatM+S39ckKPt2Z+wXWTi4yJWvx+MiFb9ltGfsWkRLInUw21lWEhbee0QiNpT/tP5ux/emf2v02Nx7a1aprEPo7O85dnIs/z5VRBpBD3HZvTOe6TW8yNMjeCv7Yi4YjGehFbEhp5k3D+GZw46H2tfjyHvMzvDjn9NcZpwVrJGEbulbYhoB9gc5lBS5hY6j0/ru08lE8y8LY3fLPgqDe85jmH1xxsfgGhfpib -->",
+  "body": "## Claude review · Round 1\n\n| Aspect | Outcome |\n|---|---|\n| Correctness | 🔴 blocking (1 major) |\n| Tests | 🟡 minor only (1 minor) |\n| Performance | ✅ clean |\n| Style | 🟡 minor only (1 minor) |\n| Security | 🔴 blocking (1 blocker, 1 major) |\n| Docs compliance | 🔴 blocking (1 major) |\n| Database impact | ➖ not triggered |\n| API compatibility | ➖ not triggered |\n| Operations | ➖ not triggered |\n\n### Findings outside the diff\n\n- 🟡 **minor** · Style · `R1-6` · `app/models/user.rb:30` — Name contradicts the glossary\n  The glossary calls this a **Round**, see https://github.com/vschetko/review-sandbox/blob/main/GLOSSARY.md and ping `@someone`.\n\n### Docs compliance\n\n| Doc | Status | Note |\n|---|---|---|\n| `docs/adr/0003-pagination.md` | 🟠 Doc mismatch | Page size 20 vs 25. |\n| `README.md` | ✅ complies | Setup steps unchanged. |\n\n### Doc changes in this PR\n\n- `docs/adr/0003-pagination.md` (+4 −1)\n\n---\n<sub>Round 1 · reviewed `dddddddddddd` · Subscription mode · lean profile · `claude-opus-5-5` (medium), confirm `claude-sonnet-5-5` (low) · reviewer `ffffffffffff` · 0 Candidate(s) not posted · [run](https://github.com/vschetko/review-sandbox/actions/runs/1001)</sub>\n<sub>1 Doc over the Docs budget: docs/huge.md</sub>\n\n<!-- crv:state v1 run=1001 eNqtlNtu1DAQhl/FGi7KIdsm3RaQJS5AXCIORb1qK+TYk42pYwfbKaSrlXgiHoon6Ti7qBsaVVupUaSMRxnP94/HswQRAtKrgJ+BdN6jjJYckIFyMsyka1qjhZVInhZ95XyzWQWUndexT2bsTXJFDDHARQaVtkrbRaBdl5SipV2Bb0fgL4m+Tc7TgH7/Z40en56DFQ2yN2zvybIVXjThjP+4WO2dwzMK0cQIJ8WsIPsSe+C2MyYDoy0CLw4JT8SafhFteyCdjd4Zgz4cdJQgfLv17PtyoL/CgYVDaZy8RD/oELEjaHAt2qRHR9LF4euXD6zstIms8q5hazZYZVvaxrW7ldeKBbLnLOhrZC9YsaXjcErH8UhG4xSatYI71I347u5j/lRVs7KfOYtMW0JeaCuidnaMPXkkumJCNRT19/efLeD5P2AotdI8AQrC4sm/pp+P6MWDmd/RvqmKhCkM2xwZkzXVW0Y6xaREUk3GGu426i7lP5oq/+tHK//nlHhIq3RVJfahdd6+P2F5ns/HCtb3Zjfu4ynuowf0jbb3gn90LOEwuuks1siMoEXC+a9xNld+F+SXU8jz/PGQ09QYukUoLWMYuBfGhSB8DyuaRzWKxKJ2fNKs88BfZeBdZymyIKuz9M1zMq/IWN0A5Q221g== -->",
   "comments": [
     {
       "path": "app/controllers/users_controller.rb",
@@ -41,6 +41,14 @@
     "round": 1,
     "pr": 7,
     "head": "dddddddddddddddddddddddddddddddddddddddd",
+    "assessed": [
+      "correctness",
+      "docs-compliance",
+      "performance",
+      "security",
+      "style",
+      "tests"
+    ],
     "findings": [
       {
         "id": "R1-1",

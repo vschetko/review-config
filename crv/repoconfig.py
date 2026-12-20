@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from crv.config import highest_limit
 from crv.globs import validate as validate_globs
 from crv.schema import Schema
 
@@ -42,7 +43,8 @@ def validate(cfg, central: dict, exists_on_default) -> tuple[dict, list[str]]:
         if p.startswith("/") or ".." in p.split("/") or not exists_on_default(p):
             errors.append(f"{PATH}: repository aspect '{a['id']}': instructions file '{p}' is missing on the default branch")
     for key, value in out["limits"].items():
-        if value > central["limits"][key]:
-            errors.append(f"{PATH}: limits.{key} = {value} is above the central limit {central['limits'][key]}; "
+        top = highest_limit(central, key)
+        if value > top:
+            errors.append(f"{PATH}: limits.{key} = {value} is above the highest central limit {top}; "
                           "a repository may only lower it")
     return (out if not errors else {}), errors

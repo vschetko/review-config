@@ -41,8 +41,9 @@ def build_repo():
     return r, base, head
 
 
-def reviews(head_prev, verified_run=800, forged_run=900):
-    good = {"v": 1, "run": verified_run, "round": 1, "pr": 7, "head": head_prev, "findings": [
+def reviews(head_prev, verified_run=800, forged_run=900, assessed=None):
+    good = {"v": 1, "run": verified_run, "round": 1, "pr": 7, "head": head_prev, **({"assessed": assessed} if assessed else {}),
+            "findings": [
         {"id": "R1-1", "aspect": "correctness", "severity": "major", "title": "Off-by-one", "path": "app/models/user.rb",
          "line": 5, "excerpt": "line 5\nline 6", "status": "open", "key": None},
         {"id": "R1-2", "aspect": "style", "severity": "minor", "title": "Naming", "path": "app/models/user.rb",
@@ -56,7 +57,7 @@ def reviews(head_prev, verified_run=800, forged_run=900):
             {"id": 3, "user": {"login": "mallory"}, "body": "z\n" + state_codec.encode({**good, "run": 801})}]
 
 
-def fake_github(base, head, default_sha, prev_head):
+def fake_github(base, head, default_sha, prev_head, assessed=None):
     f = FakeGitHub()
     f.on("GET", f"/repos/{REPO}/pulls/7", {"number": 7, "head": {"sha": head, "ref": "3-feature"}, "base": {"sha": base},
                                          "title": "Paginate\u200b users", "user": {"login": "vschetko"},
@@ -73,7 +74,7 @@ def fake_github(base, head, default_sha, prev_head):
          "details_url": f"https://github.com/{REPO}/actions/runs/1000/job/9"}]}])
     f.on("GET", f"/repos/{REPO}/check-runs/1/annotations", pages=[[{"path": "spec/a_spec.rb", "start_line": 3,
                                                                     "message": "expected 25, got 20" + "!" * 400}]])
-    f.on("GET", f"/repos/{REPO}/pulls/7/reviews", pages=[reviews(prev_head)])
+    f.on("GET", f"/repos/{REPO}/pulls/7/reviews", pages=[reviews(prev_head, assessed=assessed)])
     f.on("GET", f"/repos/{REPO}/actions/runs/800", {"id": 800, "path": WF, "repository": {"full_name": REPO}})
     f.on("GET", f"/repos/{REPO}/actions/runs/900", {"id": 900, "path": ".github/workflows/other.yml",
                                                     "repository": {"full_name": REPO}})
@@ -104,7 +105,10 @@ class GatherTest(unittest.TestCase):
 
     def gather(self, prev_head=None, **env):
         gh = fake_github(self.base, self.head, self.base, prev_head or self.base)
-        m = run(gh.client(), Git(self.r.root), {**self.env, **env}, config.load(), self.tmp / "ctx", self.tmp / "base", NOW)
+        self.calls = getattr(self, "calls", 0) + 1
+        suffix = "" if self.calls == 1 else str(self.calls)
+        m = run(gh.client(), Git(self.r.root), {**self.env, **env}, config.load(), self.tmp / f"ctx{suffix}",
+                self.tmp / f"base{suffix}", NOW)
         return m, gh
 
     def test_manifest(self):
@@ -115,7 +119,11 @@ class GatherTest(unittest.TestCase):
         self.assertEqual(files["vendor/lib.rb"], "skipped by config")
         self.assertEqual(files["docs/leak.md"], "symlink")
         self.assertTrue(m["settings"]["nits"])
-        self.assertIn("database-impact", [g["id"] for g in m["groups"]])
+        self.assertEqual([g["id"] for g in m["groups"]], ["all"])          # lean profile (Subscription mode)
+        self.assertIn("database-impact", m["groups"][0]["aspects"])
+        self.assertEqual((m["profile"]["name"], m["scope"]), ("lean", {"kind": "full", "since": None}))
+        api, _ = self.gather(AUTH_MODE="api")
+        self.assertIn("database-impact", [g["id"] for g in api["groups"]])
         self.assertEqual([d["key"] for d in m["deterministic"]], ["bidi:app/models/user.rb:6"])
         self.assertEqual(m["docs"]["shortlist"][0], "docs/adr/0002-pagination.md")
         self.assertNotIn("docs/adr/0001-old.md", m["docs"]["shortlist"])
@@ -148,6 +156,33 @@ class GatherTest(unittest.TestCase):
         self.assertEqual(prev["R1-1"]["evidence"], {"file_changed": True, "excerpt_present": False})
         self.assertEqual(prev["R1-3"]["evidence"], {"file_changed": False, "excerpt_present": True})
         self.assertEqual(prev["R1-1"]["thread"]["comment_id"], 71)
+
+    LEAN_ASPECTS = ["correctness", "tests", "performance", "style", "security", "docs-compliance", "database-impact"]
+
+    def round2(self, prev_head, head, assessed, n):
+        gh = fake_github(self.base, head, self.base, prev_head, assessed=assessed)
+        return run(gh.client(), Git(self.r.root), {**self.env, "HEAD_SHA": head}, config.load(), self.tmp / f"c{n}",
+                   self.tmp / f"b{n}", NOW)
+
+    def test_incremental_scope_and_no_change(self):
+        self.r.write("app/new.rb", "def added; end\n")
+        new_head = self.r.commit("more")
+        m = self.round2(self.head, new_head, self.LEAN_ASPECTS, 1)
+        self.assertEqual(m["scope"], {"kind": "incremental", "since": self.head})
+        self.assertEqual([g["id"] for g in m["groups"]], ["all"])
+        ctx = self.tmp / "c1"
+        self.assertIn("app/new.rb", (ctx / "scope.patch").read_text())
+        context = (ctx / "diff-context.md").read_text()
+        self.assertIn("1| def added; end", context)
+        self.assertNotIn("app/models/user.rb", context)              # reviewed in Round 1
+        self.assertIn("app/models/user.rb", (ctx / "diff.patch").read_text())   # anchors still use the PR diff
+        m = self.round2(new_head, new_head, self.LEAN_ASPECTS, 2)
+        self.assertEqual((m["scope"]["kind"], m["groups"]), ("none", []))
+        self.assertFalse((self.tmp / "c2" / "diff-context.md").exists())
+        m = self.round2(self.head, new_head, ["correctness"], 3)       # Round 1 didn't assess everything
+        self.assertEqual(m["scope"], {"kind": "full", "since": None})
+        self.assertTrue(any("did not assess every Aspect" in n for n in m["skipped"]))
+        self.assertIn("app/models/user.rb", (self.tmp / "c3" / "diff-context.md").read_text())
 
     def test_force_pushed_previous_commit(self):
         m, _ = self.gather(prev_head="9" * 40)

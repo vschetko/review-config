@@ -1,14 +1,25 @@
 {
-  "model": "claude-opus-5-5",
   "cli_version": "2.1.352",
   "labels": {"subscription": "claude-review", "api": "claude-review-api"},
   "status_context": "claude-review",
   "maintainers": [],
-  "limits": {
-    "per_pr_24h": 10,
-    "per_repo_24h": 30,
-    "max_changed_lines": 20000,
-    "split_lines": 3000,
-    "max_files": 3000
+  "auth_profiles": {"subscription": "lean", "api": "full"},
+  "profiles": {
+    "lean": {
+      "grouping": "single",
+      "assess": {"model": "claude-opus-5-5", "effort": "medium", "max_turns": 15, "budget_usd": 1.5},
+      "confirm": {"model": "claude-sonnet-5-5", "effort": "low", "max_turns": 8, "budget_usd": 0.5},
+      "docs_budget": 80000,
+      "context_lines": 20,
+      "limits": {"per_pr_24h": 3, "per_repo_24h": 5, "max_changed_lines": 1500, "max_files": 3000, "split_lines": null}
+    },
+    "full": {
+      "grouping": "per-group",
+      "assess": {"model": "claude-opus-5-5", "effort": "high", "max_turns": 30, "budget_usd": 2.0},
+      "confirm": {"model": "claude-opus-5-5", "effort": "medium", "max_turns": 20, "budget_usd": 1.5},
+      "docs_budget": 240000,
+      "context_lines": 0,
+      "limits": {"per_pr_24h": 10, "per_repo_24h": 30, "max_changed_lines": 20000, "max_files": 3000, "split_lines": 3000}
+    }
   }
 }

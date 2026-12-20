@@ -121,11 +121,11 @@ class VisibleStopsTest(unittest.TestCase):
         self.assertIn("CLAUDE_REVIEW_AUTH", f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"])
 
     def test_rate_limit_per_pr(self):
-        f = fake(run_pages=runs(10))
+        f = fake(run_pages=runs(3))
         g = go(f)
         self.assertEqual(g.reason, "rate-limited")
         body = f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"]
-        self.assertIn("10 Reviews in the last 24 hours (limit 10)", body)
+        self.assertIn("3 Reviews in the last 24 hours (limit 3)", body)
         self.assertIn("allowed after 2026-12-22 00:00 UTC", body)
         self.assertEqual(f.made("POST", "/repos/vschetko/review-sandbox/statuses"), [])
         self.assertTrue(f.made("DELETE"))
@@ -135,24 +135,33 @@ class VisibleStopsTest(unittest.TestCase):
                  {"id": 600, "conclusion": "skipped", "created_at": "2026-12-21T11:00:00Z", "pull_requests": [{"number": 7}]},
                  {"id": 601, "conclusion": "cancelled", "created_at": "2026-12-21T11:00:00Z", "pull_requests": [{"number": 7}]},
                  {"id": 602, "conclusion": "success", "created_at": "2026-12-20T11:00:00Z", "pull_requests": [{"number": 7}]}]
-        f = fake(run_pages=runs(9, extra=extra))
+        f = fake(run_pages=runs(2, extra=extra))
         self.assertTrue(go(f).proceed)
         query = f.made("GET", RUNS_PATH)[0][3]
         self.assertEqual(query["created"], ">=2026-12-20T12:00:00Z")
 
     def test_rate_limit_per_repo(self):
-        f = fake(run_pages=runs(0, n_other=30))
+        f = fake(run_pages=runs(0, n_other=5))
         g = go(f)
         self.assertEqual(g.reason, "rate-limited")
-        self.assertIn("this repository has had 30", f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"])
+        self.assertIn("this repository has had 5", f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"])
+
+    def test_api_mode_uses_the_full_profile_limits(self):
+        api = inputs(has_api_key=True)
+        e = event(label={"name": "claude-review-api"})
+        p = pr(labels=[{"name": "claude-review-api"}])
+        self.assertTrue(go(fake(p, run_pages=runs(3, n_other=5)), e=e, i=api).proceed)
+        self.assertEqual(go(fake(p, run_pages=runs(10)), e=e, i=api).reason, "rate-limited")
+        self.assertTrue(go(fake(p, files=[{"filename": "a.rb", "changes": 5000}]), e=e, i=api).proceed)
 
     def test_size_limits_exclude_lockfiles(self):
         f = fake(files=[{"filename": "Gemfile.lock", "changes": 50000}, {"filename": "a.rb", "changes": 100}])
         self.assertTrue(go(f).proceed)
-        f = fake(files=[{"filename": "a.rb", "changes": 20001}])
+        f = fake(files=[{"filename": "a.rb", "changes": 1501}])
         self.assertEqual(go(f).reason, "too-large")
+        self.assertIn("`claude-review-api` label", f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"])
         big = copy.deepcopy(CFG)
-        big["limits"]["max_files"] = 2
+        big["profiles"]["lean"]["limits"]["max_files"] = 2
         f = fake(files=[{"filename": f"{i}.rb", "changes": 1} for i in range(3)])
         self.assertEqual(run(f.client(), event(), inputs(), big, NOW).reason, "too-large")
 
