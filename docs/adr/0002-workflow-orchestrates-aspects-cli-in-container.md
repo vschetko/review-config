@@ -1,5 +1,5 @@
 ---
-status: accepted (verified 2026-12-20 on Claude Code 2.1.352, locally and on GitHub runners, bare and in a container)
+status: accepted (verified 2026-12-20 on Claude Code 2.1.352, locally and on GitHub runners, bare and in a container); in Subscription mode the grouping is amended by ADR 0003
 ---
 
 # The workflow orchestrates Aspects; the Claude Code CLI runs in an isolated container

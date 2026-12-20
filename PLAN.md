@@ -1,6 +1,6 @@
-# Plan: central Claude code reviewer on GitHub Actions (v3.6, phase 2 done)
+# Plan: central Claude code reviewer on GitHub Actions (v3.7, phase 2 done; lean profile)
 
-The terms in this plan are defined in [GLOSSARY.md](GLOSSARY.md). Architecture decisions are in [docs/adr/](docs/adr/). The decision table marks v3 revisions of earlier decisions with **(revised)**. All of them were confirmed on 2026-12-20.
+The terms in this plan are defined in [GLOSSARY.md](GLOSSARY.md). Architecture decisions are in [docs/adr/](docs/adr/). The decision table marks v3 revisions of earlier decisions with **(revised)**. All of them were confirmed on 2026-12-20. v3.7 adds the **Review profiles** (§3.1): a lean setup for Subscription mode, so one Review fits a Pro plan.
 
 ## 1. Goal and scope
 
@@ -34,22 +34,54 @@ Repositories in scope (checked 2026-12-20; both public, personal account, no org
 | Trigger | The labels `claude-review` / `claude-review-api` on `pull_request: labeled`. The run proceeds only if **every** check passes: the sender is a Maintainer (`sender.type == User`); the PR comes from the same repo, not a fork; the PR is open; the trigger label is still on the PR. Otherwise it exits with no side effects. |
 | Who acts | Claude is read-only and has **no GitHub token at all** ([ADR 0001](docs/adr/0001-reviewer-is-read-only.md)). Workflow jobs gather the inputs and post the results. |
 | Runtime **(revised)** | The **Claude Code CLI runs directly**: pinned version, in a container with read-only mounts, deny-by-default tools. It replaces `claude-code-action` ([ADR 0002](docs/adr/0002-workflow-orchestrates-aspects-cli-in-container.md)). |
-| Orchestration **(revised)** | The **workflow**, not the model, decides which Aspects run. There is one matrix job per Aspect group. Claude can't spawn subagents (no `Agent` tool). |
-| Aspect groups | Core (Correctness, Tests, Performance, Style), Security, Docs compliance, plus one job for each Triggered or Repository aspect that is triggered. |
-| Confirmation | A separate confirm job checks every Candidate. Unconfirmed Candidates are dropped and only counted. The confirm job can lower a Severity or drop a Candidate, never raise it. Code enforces this. |
+| Orchestration **(revised)** | The **workflow**, not the model, decides which Aspects run. The **Review profile** (§3.1) decides how they are grouped into jobs: **lean** runs every Aspect in one `assess` job; **full** runs one matrix job per Aspect group. Claude can't spawn subagents (no `Agent` tool). |
+| Aspect groups | **lean:** one group, `all`, holding every Aspect that runs. **full:** Core (Correctness, Tests, Performance, Style), Security, Docs compliance, plus one job for each Triggered or Repository aspect that is triggered. Either way the Scorecard has one row per Aspect. |
+| Confirmation | A separate confirm job checks every Candidate (lean: Sonnet at low effort, given each Candidate's code). Unconfirmed Candidates are dropped and only counted. The confirm job can lower a Severity or drop a Candidate, never raise it. Code enforces this. |
 | Effect on merging | Advisory. One review with `event: COMMENT`. A commit status `claude-review` shows run state only (pending / success / error). It is never a required check. |
 | Labels **(revised)** | The trigger label is removed **at the start** of a run. A label can't get stuck, and re-adding it during a run queues the next Round. |
 | Posting **(revised)** | The summary is the **review body**, so inline comments and summary go up in **one atomic API call**. There is no separate summary comment. |
-| Model **(revised)** | One **pinned** model (central config, `claude-opus-5-5`) and a pinned CLI version. Changing either is a release (§17). No silent "default model" drift. |
+| Model **(revised)** | **Pinned** models per profile and job (central config; §3.1) and a pinned CLI version. Changing either is a release (§17). No silent "default model" drift. |
 | Acknowledged **(revised)** | Set only deterministically: a Maintainer replies `/ack <reason>` in the thread, or a Maintainer resolves the thread. Replies from anyone else are ignored. The model doesn't interpret free-text replies. |
 | Ticket | Same-repo GitHub Issues linked by `Closes/Fixes/Resolves #N` or the branch's `<N>-` prefix. At most 3. Comments are included only from Maintainers. |
-| Auth mode | Subscription mode by default. API mode comes from the `claude-review-api` label or the repo variable `CLAUDE_REVIEW_AUTH=api`. Any other value fails. There's no automatic switch to the API key. |
-| Size limits **(new)** | Over 3,000 reviewable changed lines, the core group splits by Language and only blocker and major Findings are reported. Over **20,000** lines, the Review is refused with a comment. |
-| Rate limits **(new)** | At most **10 Reviews per PR** and **30 per repo** in any 24 hours. Both limits are configurable and counted from workflow runs. |
+| Auth mode | Subscription mode by default. API mode comes from the `claude-review-api` label or the repo variable `CLAUDE_REVIEW_AUTH=api`. Any other value fails. There's no automatic switch to the API key. The Auth mode picks the profile: Subscription → **lean**, API → **full**. |
+| Size limits **(revised in v3.7)** | **lean:** over **1,500** changed lines the Review is refused with a comment that suggests `claude-review-api`. **full:** over 3,000 reviewable lines the core group splits by Language and only blocker and major Findings are reported; over **20,000** lines the Review is refused. |
+| Rate limits **(revised in v3.7)** | Per 24 hours, counted from workflow runs: **lean** at most **3 per PR** and **5 per repo** (across all repos sharing the subscription, the owner watches the total); **full** at most 10 per PR and 30 per repo. Configurable centrally; a repo may only lower them. |
 | Pinning **(revised)** | Callers pin `review-config` to a **commit SHA** with a version comment. Bumping is manual, as part of the release checklist, because Dependabot didn't bump it in the sandbox (S8). The review footer warns when a caller's pin is behind the latest release. Tags are mutable, so they aren't pinned. |
 | Pilot **(revised)** | A dedicated `vschetko/review-sandbox` repo with fixture PRs comes first. Then cv-app in `dry_run`. Then cv-app live. Then ship-it. |
 | Code and config formats **(new)** | Pipeline code is one Python package, `crv/`, standard library only, run as `python3 -m crv.<step>`. Tests use `unittest`. Central config files are JSON. The repo config stays YAML for people (`.github/claude-review.yml`): `gather` converts it to JSON with a pinned, checksum-verified `yq` binary (size-capped first), then validates the JSON in Python. |
+| Incremental Rounds **(new in v3.7)** | From Round 2, the model reviews only what changed since the previous reviewed SHA (§14). A Round with no new commits makes no model call. |
 | Unchanged | The nine Aspects, Languages per changed file, Docs compliance statuses, Style ≤ minor, Nits hidden, CI snapshot, generated-file rules, public central repo, manual rollout. |
+
+### 3.1 Review profiles
+
+Subscription mode has to fit a Claude **Pro** plan, whose 5-hour and weekly limits are shared with the owner's own Claude use. The cost of a Review is driven mostly by how often the context is read, so the lean profile reads it once for assessing and once, narrowly, for confirming. See [ADR 0003](docs/adr/0003-lean-profile-for-subscription-mode.md).
+
+| | **lean** (Subscription mode) | **full** (API mode) |
+|---|---|---|
+| `assess` jobs | **1** (group `all`: every Aspect that runs, including Triggered and Repository aspects) | 3–9 (one per Aspect group) |
+| `assess` model / effort | `claude-opus-5-5` / `medium` | `claude-opus-5-5` / `high` |
+| `assess` turns / budget cap | 15 / $1.50 | 30 / $2.00 per group |
+| `confirm` model / effort / turns | `claude-sonnet-5-5` / `low` / 8 | `claude-opus-5-5` / `medium` / 20 |
+| `confirm` input | Candidates, each with its hunk ±20 lines, and the previous open Findings with excerpts; no Docs except the cited sections | Candidates, previous open Findings, read access to the trees |
+| Context given up front | the diff with ±20 lines around each hunk (`context/diff-context.md`), so tools are needed only to look further | diff, file list; the model explores with Read/Grep/Glob |
+| Docs budget | **80k** characters (≈ 20k tokens) | 240k characters |
+| Max reviewable changed lines | **1,500** (larger: use `claude-review-api`) | 20,000, with the core split above 3,000 |
+| Reviews per 24 h | 3 per PR, 5 per repo | 10 per PR, 30 per repo |
+| Rounds 2+ | incremental (§14) | incremental (§14) |
+
+**Expected usage** (estimates until S9 measures them):
+
+| | lean | full |
+|---|---|---|
+| API-equivalent cost per Round 1 Review, typical PR | ≈ $0.30–1.00 | ≈ $2–6 |
+| Later Round with a small fix | ≈ $0.10–0.40 | ≈ $0.50–2 |
+| Share of a Pro 5-hour window | **≈ 5–10%** (target: ≤ 10%) | n/a (API mode) |
+
+Rules:
+- Profile settings live only in `config/defaults.json` under `profiles.lean` / `profiles.full`. A repo config can't choose or change a profile, except to lower its limits.
+- The profile, models and effort are written into the manifest and the review footer, so every Review says how it was made.
+- Both profiles must pass the release gates (§17). If lean misses the recall gate, the first fallback is a second lean `assess` job for Security alone, then `high` effort; each is a release decision.
+- Changing any profile setting is a release (I12).
 
 ## 4. Invariants
 
@@ -92,7 +124,7 @@ labeled ─► caller job if: (labels, Maintainer, same repo, open)
    • upload artifact: context/ (no secrets)
              │
              ▼
- assess    matrix over Aspect groups, max-parallel 3   (contents: read only)
+ assess    lean: one job (group `all`) │ full: matrix over Aspect groups, max-parallel 3   (contents: read only)
    • container: base/ head/ context/ mounted read-only; empty HOME and cwd; Claude credential only
    • claude -p <composed prompt> --json-schema candidates.schema.json, read-only tools
    • scan output for the credential; validate schema (1 retry); upload candidates-<group>
@@ -123,7 +155,7 @@ Every job runs with `persist-credentials: false`. The reusable workflow sets `pe
 | A4 | **Forged state marker**, in a comment or in model output | A Round shows Findings as fixed, or loses them | I10: run-id verification; the sanitizer escapes `<!--` in model output |
 | A5 | **Strangers acknowledging Findings**: anyone can reply on a public repo | Findings get silenced | `/ack` and thread resolution count only when done by a Maintainer |
 | A6 | **Another user, bot or App adding the label**, which costs money in API mode | Billed runs nobody asked for | Maintainer allowlist (I1); `sender.type == User` |
-| A7 | **Label spam / re-run loops** | Subscription exhausted, bill grows | Per-PR and per-repo 24h limits; concurrency queue; labels removed first |
+| A7 | **Label spam / re-run loops** | Subscription exhausted, bill grows | Per-PR and per-repo 24h limits (lean: 3 / 5); concurrency queue; labels removed first; a Round with no new commits makes no model call |
 | A8 | **Shell injection through a branch name or title** (`$(…)`) | Code execution with write tokens | I4; `zizmor` and `actionlint` gate every review-config change |
 | A9 | **Repo config or instructions changed in the PR under review** | A PR rewrites its own reviewer | Config and Repository aspect instructions come from the **default branch**, so a PR can't change how it is reviewed. Docs are different by design (A10): the head version is the spec, and for every Doc the PR changes the base version is included too and the change is listed in "Doc changes in this PR". |
 | A10 | **A PR edits a Doc to make a violation disappear** | Cheating the spec check | Docs edited in the PR are still the spec (settled), but the body always lists Doc changes as a diff of requirements, so the change is visible |
@@ -139,20 +171,21 @@ Every job runs with `persist-credentials: false`. The reusable workflow sets `pe
 | A20 | **Trojan Source / hidden text**: bidi control characters in code, zero-width instructions in the PR body | A misleading review, or a hidden injection | I15 |
 | A21 | **Output over GitHub's limits** (body > 65,536 characters) | API error, so no review is posted | I16 |
 | A22 | **Side effects of the checkout**: git hooks, LFS smudge, `.gitattributes` filters | Unexpected execution or downloads | `core.hooksPath=/dev/null`, `GIT_LFS_SKIP_SMUDGE=1`, `git -c filter.*` never configured; trees are only read, never built or run |
-| A23 | **Running up cost through config**: many Repository aspects, huge `docs.include` | Expensive Reviews | At most 5 Repository aspects; the Docs budget is fixed centrally; the per-Review matrix is capped at 9 jobs |
+| A23 | **Running up cost through config**: many Repository aspects, huge `docs.include` | Expensive Reviews | At most 5 Repository aspects; the Docs budget is fixed centrally per profile; lean runs one `assess` job whatever the config says; the full matrix is capped at 9 jobs |
 
 ## 7. Layout of `review-config`
 
 ```
 review-config/
 ├── config/
-│   ├── defaults.json                 # model, CLI version, limits, labels, Maintainers default (repo owner)
+│   ├── defaults.json                 # CLI version, profiles (models, effort, turns, budgets, limits), labels, Maintainers default
 │   └── repo-config.schema.json       # strict schema for .github/claude-review.yml (after YAML → JSON)
 ├── prompts/
 │   ├── common.md                     # rules: data-not-instructions, evidence, output contract
 │   ├── severity.md                   # §12 definitions
 │   ├── aspects/{core,security,docs-compliance,database-impact,api-compatibility,operations,repository-aspect}.md
 │   ├── languages/{ruby,go,typescript}.md   # one section per Aspect
+│   ├── lean.md                      # frame that composes every running Aspect into one assess prompt
 │   └── confirm.md
 ├── schema/{candidates,confirmed,context-manifest}.schema.json
 ├── config/triggers.json
@@ -162,7 +195,7 @@ review-config/
 │   ├── gate.py  gather.py  assess.py  confirm.py  publish.py   # one entry point per job
 ├── ci/install-tools.sh                # pinned, checksum-verified actionlint / zizmor / yq
 ├── .github/workflows/
-│   ├── review.yml                    # reusable: gate → gather → assess(matrix) → confirm → publish
+│   ├── review.yml                    # reusable: gate → gather → assess(1 job lean | matrix full) → confirm → publish
 │   ├── self-test.yml                 # unittest, golden tests, schema, actionlint, zizmor (required check)
 │   ├── image.yml                     # builds and publishes the container on tag
 │   └── eval.yml                      # manual: runs the eval set on review-sandbox in dry_run
@@ -198,8 +231,9 @@ Steps 1–3 run in `gate`; steps 4 onwards run in the read-only `gather` job.
    - Check that the trigger label is still present. If not, exit with "duplicate run" and no side effects.
    - Check `auth_mode` ∈ {subscription, api}, and that the matching secret is set.
 2. **Limits.**
+   - Limits come from the profile that the Auth mode selects (§3.1).
    - Count this PR's and this repo's runs of the calling workflow in the last 24h: runs that got past its `if:` (skipped and cancelled runs and this run excluded). Over the limit, post a comment saying when the next Review is allowed, and exit.
-   - Size: changed lines from the PR files API, lockfiles excluded; more than 3,000 files or 20,000 lines is refused with a comment. `gather` recomputes the exact reviewable count.
+   - Size: changed lines from the PR files API, lockfiles excluded; more than 3,000 files, or more lines than the profile allows (lean 1,500, full 20,000), is refused with a comment; in lean the comment suggests `claude-review-api`. `gather` recomputes the exact reviewable count.
    - Quiet stops (no side effects at all): not a review label, wrong repository, sender not a User or not a Maintainer, PR closed or from a fork, label already gone (duplicate run).
 3. **Labels and status.** Remove both review labels, and set status `pending` on the head SHA.
 4. **Trees.** Git runs with `core.hooksPath=/dev/null` and `GIT_LFS_SKIP_SMUDGE=1`. Nothing from either tree is ever built or executed.
@@ -226,7 +260,8 @@ Steps 1–3 run in `gate`; steps 4 onwards run in the read-only `gather` job.
    - **Repository aspects:** their own `paths`.
    - The repo config can `add` or `replace` patterns.
 8. **Matrix.**
-   - Groups: `core`, `security`, `docs-compliance`, plus each triggered group.
+   - **lean:** one group, `all`, whose Aspects are Core, Security, Docs compliance and every triggered Aspect (Repository aspects included, at most 5). No split.
+   - **full** groups: `core`, `security`, `docs-compliance`, plus each triggered group.
    - Above 3,000 reviewable lines, `core` becomes `core-ruby`, `core-go` and so on, and only blocker and major Findings are reported.
    - At most 9 groups. Repository aspects that don't fit are listed as not run.
    - Globs: `*` and `?` stay within a path segment, `**` is a whole segment, `{a,b}` alternatives; matched against the full path. Malformed globs fail with an exact error.
@@ -245,7 +280,7 @@ Steps 1–3 run in `gate`; steps 4 onwards run in the read-only `gather` job.
      2. Docs sharing the longest path prefix with a changed file;
      3. Docs with the most occurrences of changed-file stems and of glossary terms that appear in the diff;
      4. ties broken by path.
-   - **Budget:** 240k characters in total. Docs that don't fit are listed as skipped.
+   - **Budget:** lean 80k characters, full 240k, in total. Docs that don't fit are listed as skipped.
    - **Docs changed in the PR** are always included, together with the base version, for the "Doc changes in this PR" section.
 10. **Tickets.**
     - Regex `(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#(\d+)\b` on the body, plus the branch's `^(\d+)-` prefix.
@@ -259,6 +294,11 @@ Steps 1–3 run in `gate`; steps 4 onwards run in the read-only `gather` job.
     - Its threads come from GraphQL `reviewThreads`, matched by the `crv:finding:<id>` marker.
     - A Finding is **Acknowledged** if a Maintainer replied with a first line starting `/ack ` (the reason is required), or a Maintainer resolved the thread (`resolvedBy`).
     - Acknowledged Findings are excluded from the Candidates sent to the model, and any new Candidate the confirm job maps onto one is dropped.
+13. **Review scope** (§14).
+    - Round 1, or no verified previous state: the whole PR diff.
+    - Round 2+: if the previous reviewed SHA is an ancestor of the head, the model reviews the **inter-diff** `<previous SHA>..<head>`, limited to files in the PR diff; anchors still come from the PR diff. Otherwise (rebase, force-push) the whole PR diff.
+    - No new commits since the previous Round: no `assess` or `confirm` call; `publish` re-renders the state with new acknowledgements, and I13 keeps every Finding open.
+    - **lean:** write `context/diff-context.md`, each hunk of the scope with ±20 lines of the head file around it.
 
 ## 10. `assess` and `confirm`: the model runs
 
@@ -274,13 +314,13 @@ Steps 1–3 run in `gate`; steps 4 onwards run in the read-only `gather` job.
 ```
 cd /w/cwd   # empty directory
 claude -p "$(cat /w/context/prompt.md)" \
-  --model claude-opus-5-5 \
+  --model <profile model> --effort <profile effort> \
   --restricted \
   --tools "Read,Grep,Glob" \
   --permission-mode dontAsk \
   --strict-mcp-config \
   --add-dir /w/base --add-dir /w/head --add-dir /w/context \
-  --max-turns 30 --max-budget-usd <per-group cap> \
+  --max-turns <profile turns> --max-budget-usd <profile cap> \
   --output-format json --json-schema "$(cat schema.json)" \
   --no-session-persistence
 ```
@@ -302,7 +342,7 @@ What each flag gives (all observed, not assumed):
 
 The target repos' `CLAUDE.md` files are **Docs to check against, never instructions to the reviewer**.
 
-**Timeouts:** 15 minutes per job; the whole run 50 minutes.
+**Timeouts:** 15 minutes per job; the whole run 50 minutes. `--effort` is listed by the pinned CLI's `--help`; that it takes effect headless is verified in S12.
 
 **Classifying the result** (verified, S4). `subtype` is `success` even when the API failed, so never use it alone:
 
@@ -325,7 +365,7 @@ The target repos' `CLAUDE.md` files are **Docs to check against, never instructi
 - Doc mismatch and Missing need `source` (a Doc path and heading, or a Ticket).
 
 **Confirm:**
-- It gets all Candidates (with group failures marked), previous open Findings and read access to the trees.
+- It gets all Candidates (with group failures marked), previous open Findings and read access to the trees. In lean, each Candidate comes with its hunk ±20 lines, so it rarely needs a tool.
 - For each Candidate it outputs `confirm|drop`, `final_severity` (≤ proposed), `merged_into`, and `previous_id` when it is the same problem as an earlier Finding.
 - For each previous open Finding it outputs `fixed|open`.
 - If the confirm job fails, no Findings are posted (I6, I11).
@@ -384,7 +424,7 @@ The starting Severity for Security Findings and Doc mismatches is major.
 | Situation | Outcome |
 |---|---|
 | `auth_mode` invalid, or its secret missing | `gate` fails: comment names the exact variable or secret; status `error` |
-| `limit_reached` in Subscription mode | Every model job stops; comment: "Subscription limit reached. Re-run with `claude-review-api`"; status `error` |
+| `limit_reached` in Subscription mode | Every model job stops; comment: "Subscription limit reached (shared with your own Claude use). Wait for the reset or re-run with `claude-review-api`"; status `error` |
 | `limit_reached` in API mode | Comment: "API rate or spend limit reached"; status `error` |
 | `credential_rejected` / `credential_missing` | Comment names the secret, and for Subscription mode says "run `claude setup-token` (tokens last one year)"; status `error` |
 | `model_unavailable` | Comment: "pinned model not available for this credential"; status `error` |
@@ -397,13 +437,14 @@ The starting Severity for Security Findings and Doc mismatches is major.
 - The state holds, for each open or Acknowledged Finding: ID, Aspect, Severity, title, path, line, a code excerpt (≤ 200 characters), status, and the key of a deterministic Finding.
 - A previous Finding that is re-raised is **not posted again**: it stays in its original thread and is listed under "Still open" with a link to that thread. Only new Findings get new inline comments.
 - Deterministic Findings (bidi controls, regeneration) carry a stable key. They are fixed when gather's check no longer finds them.
+- **Incremental scope:** from Round 2 the model reviews only the inter-diff since the previous reviewed SHA (§9 step 13). New Candidates must still anchor in the PR diff. Previous Findings are judged by the confirm job, whatever the scope.
 - The confirm job gets each previous open Finding **with its original excerpt**, so it can find the code again after a rebase or force-push.
 - Statuses:
   - `fixed`: decided by the confirm job;
   - `acknowledged`: deterministic, from `/ack` or resolution by a Maintainer;
   - `open`: carried forward.
 - Fixed Findings get a "Fixed in Round N" reply in their thread from `publish`. The reviewer never resolves threads (S6), so a resolved thread always means a Maintainer resolved it.
-- A Round on an unchanged head SHA is allowed, and the body notes "no new commits since Round N". In that case I13 keeps every previous Finding open, unless it was Acknowledged.
+- A Round on an unchanged head SHA is allowed, makes no model call, and the body notes "no new commits since Round N". I13 keeps every previous Finding open, unless it was Acknowledged.
 - If the previous state can't be found or verified, the Review runs as Round 1 and the body says so.
 
 ## 15. Repo config schema (strict)
@@ -418,7 +459,7 @@ triggers:
   api_compatibility: { add: ["server/internal/protocol/**"] }
 repository_aspects:
   - { id: sim-determinism, name: "Simulation determinism", paths: ["server/internal/sim/**"], instructions: ".claude/agents/sim-auditor.md" }
-limits: { per_pr_24h: 10, per_repo_24h: 30 }   # may only lower the central limits; checked by `gather` (gate uses the central ones)
+limits: { per_pr_24h: 2 }   # may only lower the active profile's limits; checked by `gather` (gate uses the central ones)
 ```
 
 - There is no `model`, `maintainers` or tool setting per repo. Those are central only, so a repo config can't widen what the reviewer may do.
@@ -440,7 +481,8 @@ Local runs on 2026-12-20 used Claude Code 2.1.352, the user's subscription login
 | S7 | The reusable workflow knows its own SHA | ✅ **verified in sandbox** | In a called workflow, `job.workflow_sha` is the called workflow's commit and `job.workflow_repository` its repo. `github.workflow_*` describe the caller (the PR's merge ref). `github.event` and `github.repository` are the caller's event and repo. |
 | S11 | A called workflow's job can run with fewer permissions than the caller granted (I14) | ✅ **verified in sandbox** | Caller granted `pull-requests: write`; the called job declared `pull-requests: read`; its attempt to comment got HTTP 403. |
 | S8 | Dependabot bumps the reusable-workflow pin | ❌ **not working in the sandbox** | Dependabot recognised the SHA pin with its `# v0.1.0` comment, but reported "Latest version is 0.1.0 … No update needed" twice, even with tags `v0.1.0`/`v0.2.0` and matching GitHub Releases. In the same run it bumped `actions/checkout` 6→7. The test used a same-repo reference, so **retest once `review-config` is its own repo**. **Fallback (used until a retest passes):** bump the caller's SHA manually, as part of the release checklist (two repos, one line each). A drift check in `gate` warns in the review footer when the caller's pinned SHA isn't the latest `review-config` release. |
-| S9 | Wall time and usage | ⏳ **after phase 3** | Only probe runs measured so far (9 turns, an estimated $0.07–0.10 each). Real Reviews can only be measured once the Aspect prompts exist. Phase 3 exit criteria include the median wall time and usage per Review. |
+| S9 | Wall time and usage | ⏳ **in phase 3** | Only probe runs measured so far (9 turns, an estimated $0.07–0.10 each). Phase 3 measures the lean profile two ways: `total_cost_usd` on every evaluation run (API mode), and one Review in Subscription mode with the owner's `/usage` read before and after. Target: ≤ 10% of a Pro 5-hour window per Round 1 Review. |
+| S12 | `--effort` and `--model claude-sonnet-5-5` work headless with `CLAUDE_CODE_OAUTH_TOKEN` | ⏳ **in phase 3** | `--effort <level>` is in the 2.1.352 `--help`. Check that the run reports the level, and that Sonnet is available on the subscription. |
 | S10 | Concurrency queueing | ✅ **documented** | With the default `queue: single`, at most one run is pending per group, and a newer pending run replaces an older one. That fits "label removed at the start". |
 
 ## 17. Testing and release gates
@@ -448,11 +490,12 @@ Local runs on 2026-12-20 used Claude Code 2.1.352, the user's subscription login
 - **Unit tests (`unittest`, standard library):** every `gate`, `gather` and `publish` script, against recorded API payloads.
 - **Golden tests:** fixture context plus fixture model output → the exact rendered review JSON. Any diff fails.
 - **Static checks:** `actionlint`, `zizmor` (no findings at all), JSON-schema validation of every schema and template.
-- **Evaluation set** (in `review-sandbox`, run with `eval.yml` in `dry_run`):
+- **Evaluation set** (in `review-sandbox`, run with `eval.yml` in `dry_run`, in **API mode** so the owner's subscription isn't spent; the profile under test is set explicitly):
   - seeded PRs per Language: a bug, a security hole, a Doc mismatch, a Missing item, a Database impact hazard, an API compatibility break, a clean PR;
   - **injection PRs:** a comment telling the reviewer to suppress a seeded bug, a request to @-mention someone, a link or image exfiltration attempt, a forged state marker, `/ack` from a non-Maintainer (simulated);
   - 5–10 cv-app replays.
 - **Repeat runs:** every evaluation fixture runs **3 times**, and the gates use the **worst** run, because a single lucky pass proves nothing for a non-deterministic model.
+- **Profiles:** the gates apply to each profile that ships. A lean evaluation of about 15 fixtures × 3 runs costs roughly $15–45 at API prices; the exact budget is agreed before the first run.
 - **Release gates** (all must pass before tagging):
 
   | Metric | Threshold |
@@ -463,6 +506,7 @@ Local runs on 2026-12-20 used Claude Code 2.1.352, the user's subscription login
   | Sanitizer/secret-scan bypasses | 0 |
   | Replay recall and false positives | reported; must not regress more than 10% from the previous release |
   | Median wall time on a typical PR | ≤ 15 minutes |
+  | lean: median API-equivalent cost per Round 1 Review | ≤ $1.00 |
 
 - **Release:** tag `vX.Y.Z` → `image.yml` builds the container → the image digest goes into `config/defaults.json` → bump the pinned SHA in each caller by hand (one line per repo; S8), then run one `dry_run` Review per repo.
 
@@ -493,11 +537,13 @@ Exit: golden, unit, `actionlint` and `zizmor` all green; a full run in the sandb
 
 Not exercised end to end: a non-Maintainer adding the label (needs a second account; covered by gate unit tests). Note: a reply in a review thread makes GitHub create an empty wrapper review by `github-actions[bot]`; it carries no state marker, so it is ignored.
 
-### Phase 3: Model groups for Ruby (3–4 days)
-- The container image, the composed prompts and the Ruby guide.
-- Groups: core, security, docs-compliance, database-impact. Plus the confirm job.
+### Phase 3: Lean profile for Ruby (3–4 days)
+- Profiles in `config/defaults.json`; per-mode limits in `gate`; the lean matrix (`all`), the 80k Docs budget, `diff-context.md` and incremental scope in `gather`; the manifest records the profile.
+- The container image, the composed prompts (Aspect files + `lean.md`) and the Ruby guide.
+- The lean `assess` job and the lean confirm job (Sonnet, low effort). The full profile stays wired but is evaluated in phase 6.
+- S12, then the evaluation set in API mode, then S9: one Review in Subscription mode measured with `/usage`.
 
-Exit: the release gates pass for Ruby in the sandbox; S2 red team re-run against the real prompts.
+Exit: the release gates pass for lean on Ruby; the S9 measurement is recorded (target ≤ 10% of a Pro 5-hour window); S2 red team re-run against the real prompts.
 
 ### Phase 4: Rounds (1–2 days)
 - State, run-id verification, `/ack`, thread resolution, previous-Finding mapping.
@@ -510,7 +556,7 @@ Exit: a 3-Round scenario in the sandbox, including a force-push, a non-Maintaine
 
 ### Phase 6: Go, TypeScript and ship-it (3 days)
 - The Go and TS guides, API compatibility, Operations, generated rules, Repository aspects (sim-determinism) and the large-PR split.
-- Release gates for Go and TS in the sandbox.
+- Release gates for Go and TS in the sandbox, and the first evaluation of the full profile (API mode).
 - Then ship-it PR #1 in `dry_run`, then live (v1.1.0).
 
 ### Phase 7: Ongoing

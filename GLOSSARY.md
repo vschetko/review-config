@@ -89,3 +89,7 @@ _Avoid_: contradiction, inconsistency
 **Auth mode**:
 Which credential pays for a Review: **Subscription mode** (the owner's Claude subscription, the default) or **API mode** (a Claude API key billed per token).
 _Avoid_: local mode, local subscription
+
+**Review profile**:
+How much work a Review does, set by its Auth mode: **lean** (Subscription mode) assesses every Aspect in one pass to fit the subscription's usage limits; **full** (API mode) assesses each Aspect group separately. Both report the same Scorecard.
+_Avoid_: tier, plan, mode (Auth mode is a different term)

@@ -6,7 +6,7 @@ A Maintainer adds the `claude-review` label to a pull request. A **Review** then
 
 ## Status
 
-**Phase 2 done:** the deterministic pipeline runs end to end, with stand-ins in place of the model (see PLAN §18). Phase 3 adds the real model jobs. Not for use on real repositories yet.
+**Phase 2 done:** the deterministic pipeline runs end to end, with stand-ins in place of the model (see PLAN §18). Phase 3 adds the real model jobs, starting with the lean profile for Subscription mode (PLAN §3.1). Not for use on real repositories yet.
 
 - [PLAN.md](PLAN.md): the full plan, with invariants, threat model, spike evidence and phases
 - [GLOSSARY.md](GLOSSARY.md): the terms used everywhere in this repo
