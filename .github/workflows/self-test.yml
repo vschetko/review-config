@@ -20,10 +20,12 @@ jobs:
           persist-credentials: false
       - name: Python version
         run: python3 --version
-      - name: Unit and golden tests
-        run: python3 -m unittest discover -s tests -t . -v
-      - name: Install pinned linters
+      - name: Install pinned tools
         run: ci/install-tools.sh "$RUNNER_TEMP/bin"
+      - name: Git version
+        run: git --version
+      - name: Unit and golden tests
+        run: YQ="$RUNNER_TEMP/bin/yq" CRV_REQUIRE_YQ=1 python3 -m unittest discover -s tests -t . -v
       - name: actionlint
         run: '"$RUNNER_TEMP/bin/actionlint" -color'
       - name: zizmor
