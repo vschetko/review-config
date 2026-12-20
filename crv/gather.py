@@ -107,6 +107,31 @@ def fetch_ci(gh: GitHub, repo: str, head: str, run_id: int) -> list[dict]:
     return out
 
 
+RELEASE_TAG_RE = re.compile(r"^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$")
+REPO_RE = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
+
+
+def pin_drift(gh: GitHub, reviewer_repo: str, reviewer_sha: str) -> str | None:
+    """A note when the caller's pinned reviewer is behind (or off) the latest release (S8 fallback).
+    Never fails the run: any error means no note."""
+    if not REPO_RE.match(reviewer_repo or ""):
+        return None
+    try:
+        tag = gh.request("GET", f"/repos/{reviewer_repo}/releases/latest").get("tag_name", "")
+        if not RELEASE_TAG_RE.match(tag):
+            return None
+        status = gh.request("GET", f"/repos/{reviewer_repo}/compare/{check_sha(reviewer_sha)}...{tag}").get("status")
+    except (GitHubError, ValueError, AttributeError):
+        return None
+    if status == "ahead":
+        return (f"This repository pins the reviewer at `{reviewer_sha[:12]}`, which is behind the latest release {tag}. "
+                "Bump the pin in the caller workflow.")
+    if status == "diverged":
+        return (f"This repository pins the reviewer at `{reviewer_sha[:12]}`, which is not part of the latest release "
+                f"{tag}. Pin a release commit in the caller workflow.")
+    return None
+
+
 def run(gh: GitHub, git: Git, env: dict, cfg: dict, context: Path, base_dir: Path, now: datetime) -> dict:
     repo, pr_number = env["GITHUB_REPOSITORY"], int(env["PR"])
     head, base = check_sha(env["HEAD_SHA"]), check_sha(env["BASE_SHA"])
@@ -196,9 +221,15 @@ def run(gh: GitHub, git: Git, env: dict, cfg: dict, context: Path, base_dir: Pat
                     "assessed": rounds.assessed(state),
                     "findings": rounds.previous_findings(state, by_id, acks, changed_since, head_tree.text)}
     deterministic = checks.bidi(files, head_tree.text) + checks.regeneration(repo_cfg["generated"], files)
+    drift = pin_drift(gh, env.get("REVIEWER_REPO", ""), env["REVIEWER_SHA"])
+    if drift:
+        notes.append(drift)
 
     # Scope (§14): only what changed since the previous Round, when that is safe.
     running = [a for g in groups for a in g["aspects"]]
+    if previous and not git.has_commit(previous["reviewed_sha"]):
+        notes.append(f"The previous reviewed commit `{previous['reviewed_sha'][:12]}` is no longer in the history "
+                     "(rebase or force-push), so the whole pull request is reviewed again.")
     kind, since, scope_note = scope_mod.decide(
         previous if previous and git.has_commit(previous["reviewed_sha"]) else None, head,
         git.is_ancestor, running)

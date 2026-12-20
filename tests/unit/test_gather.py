@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from crv import config, state as state_codec
-from crv.gather import Stop, run
+from crv.gather import pin_drift, Stop, run
 from crv.gitrepo import Git
 from tests.fakegh import FakeGitHub
 from tests.gitrepo import Repo, lines
@@ -187,6 +187,9 @@ class GatherTest(unittest.TestCase):
     def test_force_pushed_previous_commit(self):
         m, _ = self.gather(prev_head="9" * 40)
         self.assertFalse(any(f["evidence"]["file_changed"] for f in m["previous"]["findings"]))
+        self.assertEqual(m["scope"], {"kind": "full", "since": None})
+        self.assertTrue(any("no longer in the history" in n for n in m["skipped"]))
+
 
     def test_stops(self):
         self.r.git("checkout", "-q", "main")
@@ -204,6 +207,25 @@ class GatherTest(unittest.TestCase):
         self.r.git("checkout", "-q", self.head)
         with self.assertRaises(Stop):
             run(gh.client(), Git(self.r.root), self.env, config.load(), self.tmp / "c3", self.tmp / "b3", NOW)
+
+
+class PinDriftTest(unittest.TestCase):
+    RC = "vschetko/review-config"
+
+    def check(self, status, tag="v1.2.0", release_status=200):
+        f = FakeGitHub()
+        f.on("GET", f"/repos/{self.RC}/releases/latest", {"tag_name": tag}, status=release_status)
+        f.on("GET", f"/repos/{self.RC}/compare/{'a' * 40}...{tag}", {"status": status})
+        return pin_drift(f.client(), self.RC, "a" * 40)
+
+    def test_notes(self):
+        self.assertIn("behind the latest release v1.2.0", self.check("ahead"))
+        self.assertIn("not part of the latest release", self.check("diverged"))
+        self.assertIsNone(self.check("identical"))
+        self.assertIsNone(self.check("behind"))                      # pinned past the release: fine
+        self.assertIsNone(self.check("ahead", release_status=404))   # no releases yet
+        self.assertIsNone(self.check("ahead", tag="latest; rm"))      # odd tag: ignored
+        self.assertIsNone(pin_drift(FakeGitHub().client(), "../evil", "a" * 40))
 
 
 if __name__ == "__main__":

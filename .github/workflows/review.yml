@@ -105,6 +105,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           STUB_MODELS: ${{ inputs.stub_models }}
           REVIEWER_SHA: ${{ job.workflow_sha }}
+          REVIEWER_REPO: ${{ job.workflow_repository }}
         run: |
           CONTEXT_DIR="$RUNNER_TEMP/context" REPO_DIR="$GITHUB_WORKSPACE/repo" BASE_DIR="$RUNNER_TEMP/base" \
           YQ="$RUNNER_TEMP/bin/yq" python3 -m crv.gather
