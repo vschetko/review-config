@@ -35,3 +35,5 @@ jobs:
           docker build -q -t crv-reviewer:local container
           docker run --rm --read-only --user 1000:1000 --tmpfs /tmp --tmpfs /home/claude -e HOME=/home/claude \
             crv-reviewer:local claude --version
+      - name: The pinned CLI accepts every job's exact arguments (no credential, so no model call)
+        run: python3 -m crv.selfcheck

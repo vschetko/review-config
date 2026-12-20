@@ -32,13 +32,19 @@ class Outcome:
         return self.cls in STOP_CLASSES
 
 
+def cli_schema(schema: dict) -> dict:
+    """The schema as the CLI accepts it: its validator doesn't load the draft named in `$schema`
+    (found by the first real run), so the meta keys are dropped. The keywords are unchanged."""
+    return {k: v for k, v in schema.items() if k not in ("$schema", "$id")}
+
+
 def cli_args(prompt: str, schema: dict, job: dict, add_dirs: list[str]) -> list[str]:
     args = ["claude", "-p", prompt, "--model", job["model"], "--effort", job["effort"], "--restricted",
             "--tools", "Read,Grep,Glob", "--permission-mode", "dontAsk", "--strict-mcp-config"]
     for d in add_dirs:
         args += ["--add-dir", d]
     args += ["--max-turns", str(int(job["max_turns"])), "--max-budget-usd", f"{float(job['budget_usd']):.2f}",
-             "--output-format", "json", "--json-schema", json.dumps(schema, separators=(",", ":")),
+             "--output-format", "json", "--json-schema", json.dumps(cli_schema(schema), separators=(",", ":")),
              "--no-session-persistence"]
     return args
 
@@ -87,12 +93,21 @@ def classify(returncode: int, stdout: str) -> Outcome:
     return Outcome("unknown", usage=usage, detail=str(d.get("terminal_reason") or subtype or "")[:200])
 
 
-def default_runner(argv: list[str], env: dict) -> tuple[int, str]:
+def default_runner(argv: list[str], env: dict) -> tuple[int, str, str]:
     try:
         proc = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
-        return 124, ""
-    return proc.returncode, proc.stdout
+        return 124, "", "timed out"
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def diagnostic(stderr: str, credential: str) -> str:
+    """A short, safe line from stderr for the log: the CLI's own error, never model text (the model's
+    output goes to stdout). Dropped entirely if it holds the credential."""
+    if credential and scan_credential(stderr, credential):
+        return "[stderr withheld: it contained the credential]"
+    line = next((ln.strip() for ln in stderr.splitlines() if ln.strip()), "")
+    return "".join(ch for ch in line if ch.isprintable())[:300]
 
 
 def run(argv: list[str], env: dict, credential: str, schema_errors, runner=default_runner, sleep=time.sleep) -> Outcome:
@@ -102,11 +117,15 @@ def run(argv: list[str], env: dict, credential: str, schema_errors, runner=defau
     used: dict[str, int] = {}
     total = {"turns": 0, "cost_usd": 0.0, "attempts": 0}
     while True:
-        code, stdout = runner(argv, env)
+        code, stdout, stderr = runner(argv, env)
         total["attempts"] += 1
         if credential and scan_credential(stdout, credential):
             return Outcome("credential_leak", usage=total, detail="output contained the credential; discarded")
         out = classify(code, stdout)
+        if out.cls != "ok" and not out.detail:
+            out.detail = diagnostic(stderr, credential)
+        elif out.cls != "ok":
+            out.detail = (out.detail + "; " + diagnostic(stderr, credential)).strip("; ")
         total["turns"] += out.usage.get("turns") or 0
         total["cost_usd"] += out.usage.get("cost_usd") or 0.0
         out.usage = total

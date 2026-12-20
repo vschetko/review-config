@@ -47,7 +47,7 @@ class ModelJobsTest(unittest.TestCase):
     def runner(self, stdout):
         def run(argv, env):
             self.calls.append((argv, env))
-            return 0, stdout
+            return 0, stdout, ""
         return run
 
     def test_assess_runs_in_the_container_and_records_the_result(self):
