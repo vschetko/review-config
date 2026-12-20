@@ -209,6 +209,12 @@ class GatherTest(unittest.TestCase):
             run(gh.client(), Git(self.r.root), self.env, config.load(), self.tmp / "c3", self.tmp / "b3", NOW)
 
 
+class RoundNotesTest(unittest.TestCase):
+    def test_repeated_notes_are_counted(self):
+        from crv.rounds import _counted
+        self.assertEqual(_counted(["A x.", "A x.", "B.", "A x."]), ["A x (3 reviews).", "B."])
+
+
 class PinDriftTest(unittest.TestCase):
     RC = "vschetko/review-config"
 
