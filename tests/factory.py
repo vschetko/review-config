@@ -14,7 +14,9 @@ def manifest(**over):
         "version": 1, "repo": "vschetko/review-sandbox", "pr": 7, "run_id": 1001,
         "run_url": "https://github.com/vschetko/review-sandbox/actions/runs/1001", "reviewer_sha": SHA_REVIEWER,
         "round": 1, "base_sha": SHA_BASE, "merge_base": SHA_MB, "head_sha": SHA_HEAD, "auth_mode": "subscription",
-        "model": "claude-opus-5-5", "dry_run": False, "settings": {"nits": False, "min_severity": "nit"},
+        "profile": {"name": "lean", "assess": {"model": "claude-opus-5-5", "effort": "medium"},
+                    "confirm": {"model": "claude-sonnet-5-5", "effort": "low"}},
+        "scope": {"kind": "full", "since": None}, "dry_run": False, "settings": {"nits": False, "min_severity": "nit"},
         "files": [file("app/models/user.rb", hunks=((1, 20), (40, 10))), file("app/a.rb", status="added", hunks=((1, 30),)),
                   file("db/schema.rb", reviewable=False, reason="generated"), file("old.rb", status="deleted", hunks=())],
         "groups": [{"id": "core", "aspects": ["correctness", "tests", "performance", "style"], "language": None},
@@ -68,5 +70,8 @@ def prev_finding(fid, path="app/models/user.rb", line=5, status="open", was="ope
             "evidence": {"file_changed": file_changed, "excerpt_present": excerpt_present}}
 
 
-def previous(*findings, round_no=1, sha=SHA_PREV):
-    return {"round": round_no, "run_id": 900, "reviewed_sha": sha, "findings": list(findings)}
+ASSESSED = ["correctness", "tests", "performance", "style", "security", "docs-compliance"]
+
+
+def previous(*findings, round_no=1, sha=SHA_PREV, assessed=ASSESSED):
+    return {"round": round_no, "run_id": 900, "reviewed_sha": sha, "assessed": list(assessed), "findings": list(findings)}

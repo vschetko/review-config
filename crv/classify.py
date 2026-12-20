@@ -6,7 +6,7 @@ import re
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
-from crv.aspects import ASPECTS, CORE, TRIGGERED
+from crv.aspects import ALWAYS, ASPECTS, CORE, TRIGGERED
 from crv.diff import FileChange
 from crv.files import is_lockfile, language
 from crv.globs import match_any
@@ -85,8 +85,9 @@ def triggered(files: list[dict], head: Reader, repo_cfg: dict) -> dict[str, list
     return hits
 
 
-def matrix(files: list[dict], hits: dict[str, list[str]], repo_cfg: dict, split_lines: int) -> tuple[list, list, dict, list]:
-    """(groups, aspects, settings, notes) for the manifest."""
+def matrix(files: list[dict], hits: dict[str, list[str]], repo_cfg: dict, prof: dict) -> tuple[list, list, dict, list]:
+    """(groups, aspects, settings, notes) for the manifest. The profile decides the grouping (PLAN §3.1):
+    `single` puts every Aspect that runs into one group, `all`; `per-group` gives each Aspect group a job."""
     reviewable = [f for f in files if f["reviewable"]]
     lines = sum(f["additions"] + f["deletions"] for f in reviewable)
     notes: list[str] = []
@@ -94,7 +95,13 @@ def matrix(files: list[dict], hits: dict[str, list[str]], repo_cfg: dict, split_
     groups: list[dict] = []
     if not reviewable:
         return [], [{**a, "triggered": False} for a in _aspects(repo_cfg, {}, set())], settings, notes
-    if lines > split_lines:
+    if prof["grouping"] == "single":
+        ran = {"repo-" + a["id"] for a in repo_cfg.get("repository_aspects", []) if "repo-" + a["id"] in hits}
+        aspects = list(ALWAYS) + [a for a in TRIGGERED if a in hits] + \
+            ["repo-" + a["id"] for a in repo_cfg.get("repository_aspects", []) if "repo-" + a["id"] in ran]
+        return [{"id": "all", "aspects": aspects, "language": None}], _aspects(repo_cfg, hits, ran), settings, notes
+    split_lines = prof["limits"]["split_lines"]
+    if split_lines is not None and lines > split_lines:
         langs = sorted({f["language"] for f in reviewable})
         groups += [{"id": f"core-{lang}", "aspects": list(CORE), "language": lang} for lang in langs]
         settings["min_severity"] = "major"

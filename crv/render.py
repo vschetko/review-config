@@ -129,12 +129,23 @@ def _doc_changes(manifest: dict) -> list[str]:
     return [f"- {code(d['path'])} (+{d['additions']} −{d['deletions']})" for d in manifest["docs"]["changed"]]
 
 
+def _models(manifest: dict) -> str:
+    p = manifest["profile"]
+    text = f"{p['name']} profile · `{p['assess']['model']}` ({p['assess']['effort']})"
+    if p["confirm"] != p["assess"]:
+        text += f", confirm `{p['confirm']['model']}` ({p['confirm']['effort']})"
+    scope = manifest["scope"]
+    if scope["kind"] == "incremental":
+        text += f" · changes since `{scope['since'][:12]}` reviewed"
+    return text
+
+
 def _footer(review: Review, manifest: dict, notes: list[str]) -> list[str]:
     d = {k: n for k, n in review.dropped.items() if k != "fixed_without_evidence"}
     dropped = sum(d.values())
     detail = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in d.items() if n)
     bits = [f"Round {manifest['round']}", f"reviewed `{manifest['head_sha'][:12]}`", AUTH[manifest["auth_mode"]],
-            f"`{manifest['model']}`", f"reviewer `{manifest['reviewer_sha'][:12]}`",
+            _models(manifest), f"reviewer `{manifest['reviewer_sha'][:12]}`",
             f"{dropped} Candidate(s) not posted" + (f" ({detail})" if detail else "")]
     rejected = review.dropped.get("fixed_without_evidence", 0)
     if rejected:

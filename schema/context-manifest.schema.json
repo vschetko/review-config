@@ -15,7 +15,8 @@
     "merge_base",
     "head_sha",
     "auth_mode",
-    "model",
+    "profile",
+    "scope",
     "dry_run",
     "settings",
     "files",
@@ -72,10 +73,6 @@
         "subscription",
         "api"
       ]
-    },
-    "model": {
-      "type": "string",
-      "pattern": "^[a-z0-9.-]+$"
     },
     "dry_run": {
       "type": "boolean"
@@ -309,6 +306,7 @@
         "round",
         "run_id",
         "reviewed_sha",
+        "assessed",
         "findings"
       ],
       "properties": {
@@ -464,6 +462,15 @@
               }
             }
           }
+        },
+        "assessed": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,40}$"
+          },
+          "description": "Aspects the previous Round assessed successfully; incremental scope needs every running Aspect here."
         }
       }
     },
@@ -525,6 +532,93 @@
             "type": "string",
             "maxLength": 2000
           }
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "assess",
+        "confirm"
+      ],
+      "properties": {
+        "name": {
+          "enum": [
+            "lean",
+            "full"
+          ]
+        },
+        "assess": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "effort"
+          ],
+          "properties": {
+            "model": {
+              "type": "string",
+              "pattern": "^[a-z0-9.-]+$"
+            },
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          }
+        },
+        "confirm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "effort"
+          ],
+          "properties": {
+            "model": {
+              "type": "string",
+              "pattern": "^[a-z0-9.-]+$"
+            },
+            "effort": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "since"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "full",
+            "incremental",
+            "none"
+          ]
+        },
+        "since": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
         }
       }
     }

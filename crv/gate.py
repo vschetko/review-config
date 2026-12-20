@@ -104,6 +104,13 @@ def auth_problem(label: str, inputs: Inputs, cfg: dict) -> tuple[str, str | None
     return mode, None
 
 
+def too_large_hint(prof: dict, cfg: dict) -> str:
+    if prof["name"] == "lean":
+        return (f"Split it into smaller pull requests, or use the `{cfg['labels']['api']}` label "
+                "(API mode reviews larger pull requests).")
+    return "Split it into smaller pull requests."
+
+
 def count_runs(gh: GitHub, inputs: Inputs, pr: dict, now: datetime) -> tuple[int, int, datetime | None]:
     """Runs of the calling workflow in the last 24h that got past its `if:` (this run excluded).
     Returns (for this PR, for the repo, when the oldest PR run leaves the window)."""
@@ -170,7 +177,6 @@ def run(gh: GitHub, event: dict, inputs: Inputs, cfg: dict, now: datetime) -> Ga
         return Gate(False, reason, pr=number)
 
     g = Gate(False, "", pr=number, head_sha=pr["head"]["sha"], base_sha=pr["base"]["sha"])
-    limits = cfg["limits"]
     mode, problem = auth_problem(label, inputs, cfg)
     if problem:
         g.reason = "auth-config"
@@ -178,6 +184,8 @@ def run(gh: GitHub, event: dict, inputs: Inputs, cfg: dict, now: datetime) -> Ga
         _comment(gh, inputs, number, problem, g)
         _status(gh, inputs, g.head_sha, "error", "Review not started: Auth mode configuration", cfg, g)
         return g
+    prof = config_mod.profile(cfg, mode)
+    limits = prof["limits"]
     per_pr, per_repo, next_at = count_runs(gh, inputs, pr, now)
     if per_pr >= limits["per_pr_24h"] or per_repo >= limits["per_repo_24h"]:
         g.reason = "rate-limited"
@@ -195,8 +203,8 @@ def run(gh: GitHub, event: dict, inputs: Inputs, cfg: dict, now: datetime) -> Ga
         _remove_labels(gh, inputs, number, cfg, g)
         _comment(gh, inputs, number,
                  f"This pull request is too large to review: {files} files and {lines} changed lines outside "
-                 f"lockfiles (limits: {limits['max_files']} files, {limits['max_changed_lines']} lines). "
-                 "Split it into smaller pull requests.", g)
+                 f"lockfiles (limits for the {prof['name']} profile: {limits['max_files']} files, "
+                 f"{limits['max_changed_lines']} lines). " + too_large_hint(prof, cfg), g)
         return g
 
     _remove_labels(gh, inputs, number, cfg, g)

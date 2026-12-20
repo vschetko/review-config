@@ -39,6 +39,10 @@ class ClassifyTest(unittest.TestCase):
             r.close()
 
 
+LEAN = config.profile(config.load(), "subscription")
+FULL = config.profile(config.load(), "api")
+
+
 class TriggerMatrixTest(unittest.TestCase):
     def test_triggers(self):
         files = [entry("db/migrate/1_add.rb"), entry("server/internal/store/db.go", language="go"),
@@ -57,7 +61,7 @@ class TriggerMatrixTest(unittest.TestCase):
                                        "paths": ["server/internal/sim/**"], "instructions": "x.md"}]}
         hits = triggered(files, lambda p: b"", cfg)
         self.assertEqual(sorted(hits), ["api-compatibility", "repo-sim-determinism"])
-        groups, aspects, settings, notes = matrix(files, hits, cfg, 3000)
+        groups, aspects, settings, notes = matrix(files, hits, cfg, FULL)
         self.assertEqual([g["id"] for g in groups],
                          ["core", "security", "docs-compliance", "api-compatibility", "repo-sim-determinism"])
         rows = {a["id"]: a["triggered"] for a in aspects}
@@ -65,18 +69,33 @@ class TriggerMatrixTest(unittest.TestCase):
 
     def test_split_cap_and_nothing_reviewable(self):
         files = [entry("a.rb", adds=2000), entry("b.go", language="go", adds=2000)]
-        groups, _, settings, notes = matrix(files, {}, {}, 3000)
+        groups, _, settings, notes = matrix(files, {}, {}, FULL)
         self.assertEqual([g["id"] for g in groups][:2], ["core-go", "core-ruby"])
         self.assertEqual(settings["min_severity"], "major")
         cfg = {"repository_aspects": [{"id": f"r{i}", "name": f"R{i}", "paths": ["**"], "instructions": "x"} for i in range(5)]}
         hits = {"database-impact": ["a"], "api-compatibility": ["a"], "operations": ["a"],
                 **{f"repo-r{i}": ["a"] for i in range(5)}}
-        groups, aspects, _, notes = matrix(files, hits, cfg, 3000)
+        groups, aspects, _, notes = matrix(files, hits, cfg, FULL)
         self.assertEqual(len(groups), 9)
         self.assertEqual(sum("not run" in n for n in notes), 3)
         self.assertFalse(next(a for a in aspects if a["id"] == "repo-r4")["triggered"])
-        groups, aspects, _, _ = matrix([entry("x.png", reviewable=False)], {}, {}, 3000)
+        groups, aspects, _, _ = matrix([entry("x.png", reviewable=False)], {}, {}, FULL)
         self.assertEqual((groups, any(a["triggered"] for a in aspects)), ([], False))
+
+
+class LeanMatrixTest(unittest.TestCase):
+    def test_one_group_holds_every_running_aspect(self):
+        files = [entry("a.rb", adds=2000), entry("b.go", language="go", adds=2000)]
+        cfg = {"repository_aspects": [{"id": "r1", "name": "R1", "paths": ["**"], "instructions": "x"},
+                                      {"id": "r2", "name": "R2", "paths": ["**"], "instructions": "x"}]}
+        hits = {"database-impact": ["a.rb"], "repo-r1": ["a.rb"]}
+        groups, aspects, settings, notes = matrix(files, hits, cfg, LEAN)
+        self.assertEqual(groups, [{"id": "all", "language": None, "aspects": [
+            "correctness", "tests", "performance", "style", "security", "docs-compliance", "database-impact", "repo-r1"]}])
+        self.assertEqual((settings["min_severity"], notes), ("nit", []))     # lean never splits
+        rows = {a["id"]: a["triggered"] for a in aspects}
+        self.assertEqual((rows["database-impact"], rows["operations"], rows["repo-r1"], rows["repo-r2"]),
+                         (True, False, True, False))
 
 
 class RepoConfigTest(unittest.TestCase):

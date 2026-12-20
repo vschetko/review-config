@@ -18,8 +18,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from crv import checks, classify as classify_mod, config as config_mod, docs as docs_mod, repoconfig, rounds, tickets
-from crv.gate import WORKFLOW_REF_RE, Inputs as GateInputs, count_runs
+from crv import checks, classify as classify_mod, config as config_mod, docs as docs_mod, repoconfig, rounds, scope as scope_mod, tickets
+from crv.gate import WORKFLOW_REF_RE, Inputs as GateInputs, count_runs, too_large_hint
 from crv.github import GitHub, GitHubError
 from crv.gitrepo import Git, check_sha, safe_relpath
 from crv.review import MANIFEST_SCHEMA
@@ -144,8 +144,9 @@ def run(gh: GitHub, git: Git, env: dict, cfg: dict, context: Path, base_dir: Pat
     if errors:
         raise Stop("repo-config", "The repository config is invalid:\n\n" + "\n".join(f"- {e}" for e in errors[:20]))
 
-    limits = {**cfg["limits"], **repo_cfg["limits"]}
-    if repo_cfg["limits"]:
+    prof = config_mod.profile(cfg, env["AUTH_MODE"])
+    limits = config_mod.effective_limits(prof, repo_cfg["limits"])
+    if any(limits[k] < prof["limits"][k] for k in repo_cfg["limits"]):
         gin = GateInputs(repo=repo, run_id=run_id, run_url="", workflow_ref=workflow_ref, auth_mode="", has_oauth_token=False,
                          has_api_key=False)
         per_pr, per_repo, _ = count_runs(gh, gin, pr, now)
@@ -160,11 +161,12 @@ def run(gh: GitHub, git: Git, env: dict, cfg: dict, context: Path, base_dir: Pat
     generated = git.attr("linguist-generated", base, paths)
     files = classify_mod.classify(changes, head_tree.read, generated, repo_cfg)
     reviewable_lines = sum(f["additions"] + f["deletions"] for f in files if f["reviewable"])
-    if reviewable_lines > cfg["limits"]["max_changed_lines"]:
+    if reviewable_lines > limits["max_changed_lines"]:
         raise Stop("too-large", f"This pull request has {reviewable_lines} reviewable changed lines (limit "
-                                f"{cfg['limits']['max_changed_lines']}). Split it into smaller pull requests.")
+                                f"{limits['max_changed_lines']} for the {prof['name']} profile). "
+                                + too_large_hint(prof, cfg))
     hits = classify_mod.triggered(files, head_tree.read, repo_cfg)
-    groups, aspects, settings, notes = classify_mod.matrix(files, hits, repo_cfg, cfg["limits"]["split_lines"])
+    groups, aspects, settings, notes = classify_mod.matrix(files, hits, repo_cfg, prof)
     settings["nits"] = repo_cfg["nits"]
 
     # PR text, Tickets, Docs, CI.
@@ -174,7 +176,8 @@ def run(gh: GitHub, git: Git, env: dict, cfg: dict, context: Path, base_dir: Pat
                "author": (pr.get("user") or {}).get("login")}
     ticket_list = fetch_tickets(gh, repo, tickets.references(pr.get("body"), pr["head"].get("ref") or ""), maintainers)
     docs = docs_mod.select(head_tree.paths(), head_tree.text, base_tree.text, files,
-                           pr_text["body"] + "\n" + "\n".join(t["text"] for t in ticket_list), repo_cfg["docs"]["include"])
+                           pr_text["body"] + "\n" + "\n".join(t["text"] for t in ticket_list), repo_cfg["docs"]["include"],
+                           budget=prof["docs_budget"])
     if docs["skipped"]:
         notes.append(f"{len(docs['skipped'])} Doc(s) over the Docs budget were not checked.")
     ci = fetch_ci(gh, repo, head, run_id)
@@ -190,14 +193,40 @@ def run(gh: GitHub, git: Git, env: dict, cfg: dict, context: Path, base_dir: Pat
         prev_head = state["head"]
         changed_since = git.changed_paths(prev_head, head) if git.has_commit(prev_head) else None
         previous = {"round": state["round"], "run_id": int(state["run"]), "reviewed_sha": prev_head,
+                    "assessed": rounds.assessed(state),
                     "findings": rounds.previous_findings(state, by_id, acks, changed_since, head_tree.text)}
     deterministic = checks.bidi(files, head_tree.text) + checks.regeneration(repo_cfg["generated"], files)
+
+    # Scope (§14): only what changed since the previous Round, when that is safe.
+    running = [a for g in groups for a in g["aspects"]]
+    kind, since, scope_note = scope_mod.decide(
+        previous if previous and git.has_commit(previous["reviewed_sha"]) else None, head,
+        git.is_ancestor, running)
+    if scope_note:
+        notes.append(scope_note)
+    reviewable = {f["path"]: f for f in files if f["reviewable"] and f["status"] != "deleted"}
+    targets = {p: f["hunks"] for p, f in reviewable.items()}
+    scope_patch = None
+    if kind == "incremental":
+        inter, inter_patch = git.diff(since, head)
+        targets = {c.path: [[h.new_start, h.new_count] for h in c.hunks] for c in inter
+                   if c.path in reviewable and c.hunks}
+        if not targets:
+            kind = "none"
+        else:
+            scope_patch = inter_patch
+    if kind == "none":
+        groups = []
+        targets = {}
 
     manifest = {
         "version": 1, "repo": repo, "pr": pr_number, "run_id": run_id,
         "run_url": f"https://github.com/{repo}/actions/runs/{run_id}", "reviewer_sha": check_sha(env["REVIEWER_SHA"]),
         "round": previous["round"] + 1 if previous else 1, "base_sha": base, "merge_base": merge_base, "head_sha": head,
-        "auth_mode": env["AUTH_MODE"], "model": cfg["model"], "dry_run": env.get("DRY_RUN") == "true",
+        "auth_mode": env["AUTH_MODE"], "dry_run": env.get("DRY_RUN") == "true",
+        "profile": {"name": prof["name"], "assess": {k: prof["assess"][k] for k in ("model", "effort")},
+                    "confirm": {k: prof["confirm"][k] for k in ("model", "effort")}},
+        "scope": {"kind": kind, "since": since if kind != "full" else None},
         "settings": settings, "files": files, "groups": groups, "aspects": aspects,
         "docs": {k: docs[k] for k in ("shortlist", "skipped", "changed")},
         "skipped": [n[:300] for n in notes_moved + notes], "previous": previous, "deterministic": deterministic,
@@ -206,17 +235,24 @@ def run(gh: GitHub, git: Git, env: dict, cfg: dict, context: Path, base_dir: Pat
     if errors:
         raise ValueError("gather built an invalid manifest: " + "; ".join(errors[:5]))
 
-    _write(context / "manifest.json", manifest)
     _write(context / "pr.json", pr_text)
     _write(context / "tickets.json", ticket_list)
     _write(context / "ci.json", ci)
     _write(context / "diff.patch", strip_invisible(patch[:PATCH_LIMIT].decode("utf-8", "replace")))
+    if scope_patch is not None:
+        _write(context / "scope.patch", strip_invisible(scope_patch[:PATCH_LIMIT].decode("utf-8", "replace")))
+    if prof["context_lines"] and targets:
+        text, cut = scope_mod.diff_context(targets, head_tree.text, prof["context_lines"])
+        _write(context / "diff-context.md", strip_invisible(text))
+        if cut:
+            manifest["skipped"].append(f"{cut} file(s) left out of the diff context for size; the model can still read them.")
     _write_tree(context / "docs", docs["texts"])
     _write_tree(context / "docs-base", docs["base_texts"])
     for a in repo_cfg["repository_aspects"]:
         if "repo-" + a["id"] in {g["id"] for g in groups}:
             _write(context / "aspects" / f"{a['id']}.md", default_tree.text(a["instructions"]) or "")
     git.worktree(base_dir, base)
+    _write(context / "manifest.json", manifest)
     return manifest
 
 

@@ -230,5 +230,28 @@ class StateTest(unittest.TestCase):
         self.assertIsNone(state_codec.decode(f"<!-- crv:state v1 run=1 {bomb} -->"))
 
 
+
+class ScopeTest(unittest.TestCase):
+    def test_no_change_round_needs_no_model_and_keeps_status(self):
+        prev = previous(prev_finding("R1-1", file_changed=False), assessed=["correctness", "tests", "performance", "style",
+                                                                            "security"])
+        m = manifest(round=2, previous=prev, groups=[], scope={"kind": "none", "since": SHA_HEAD})
+        r = build(m, {}, None)
+        self.assertIsNone(r.failure)
+        self.assertFalse(r.nothing_to_review)
+        rows = {x["id"]: x["outcome"] for x in r.scorecard}
+        self.assertEqual(rows["correctness"], "blocking")              # R1-1 still open, major
+        self.assertEqual(rows["security"], "clean")
+        self.assertEqual(rows["docs-compliance"], "failed")            # not assessed before: never "clean" (I7)
+        self.assertEqual([p["id"] for p in r.still_open], ["R1-1"])
+        self.assertNotIn("docs-compliance", r.state["assessed"])
+        self.assertIn("security", r.state["assessed"])
+
+    def test_state_records_assessed_aspects(self):
+        m = manifest()
+        r = build(m, {"core": group(cand()), "security": failed_group(), "docs-compliance": group()}, confirm(ok("core:1")))
+        self.assertEqual(r.state["assessed"], ["correctness", "docs-compliance", "performance", "style", "tests"])
+
+
 if __name__ == "__main__":
     unittest.main()
