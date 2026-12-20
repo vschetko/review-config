@@ -1,6 +1,6 @@
-# Plan: central Claude code reviewer on GitHub Actions (v3.4, hardened, spike verified except S4b/S8/S9)
+# Plan: central Claude code reviewer on GitHub Actions (v3.5, phase 2 in progress)
 
-The terms in this plan are defined in [GLOSSARY.md](GLOSSARY.md). Architecture decisions are in [docs/adr/](docs/adr/). The decision table marks v3 revisions of decisions that were already settled with **(revised)**. Those revisions need confirmation.
+The terms in this plan are defined in [GLOSSARY.md](GLOSSARY.md). Architecture decisions are in [docs/adr/](docs/adr/). The decision table marks v3 revisions of earlier decisions with **(revised)**. All of them were confirmed on 2026-12-20.
 
 ## 1. Goal and scope
 
@@ -48,6 +48,7 @@ Repositories in scope (checked 2026-12-20; both public, personal account, no org
 | Rate limits **(new)** | At most **10 Reviews per PR** and **30 per repo** in any 24 hours. Both limits are configurable and counted from workflow runs. |
 | Pinning **(revised)** | Callers pin `review-config` to a **commit SHA** with a version comment. Bumping is manual, as part of the release checklist, because Dependabot didn't bump it in the sandbox (S8). The review footer warns when a caller's pin is behind the latest release. Tags are mutable, so they aren't pinned. |
 | Pilot **(revised)** | A dedicated `vschetko/review-sandbox` repo with fixture PRs comes first. Then cv-app in `dry_run`. Then cv-app live. Then ship-it. |
+| Code and config formats **(new)** | Pipeline code is one Python package, `crv/`, standard library only, run as `python3 -m crv.<step>`. Tests use `unittest`. Central config files are JSON. The repo config stays YAML for people (`.github/claude-review.yml`): `gather` converts it to JSON with a pinned, checksum-verified `yq` binary (size-capped first), then validates the JSON in Python. |
 | Unchanged | The nine Aspects, Languages per changed file, Docs compliance statuses, Style ≤ minor, Nits hidden, CI snapshot, generated-file rules, public central repo, manual rollout. |
 
 ## 4. Invariants
@@ -145,8 +146,8 @@ Every job runs with `persist-credentials: false`. The reusable workflow sets `pe
 ```
 review-config/
 ├── config/
-│   ├── defaults.yml                  # model, CLI version, limits, labels, Maintainers default (repo owner)
-│   └── repo-config.schema.json       # strict schema for .github/claude-review.yml
+│   ├── defaults.json                 # model, CLI version, limits, labels, Maintainers default (repo owner)
+│   └── repo-config.schema.json       # strict schema for .github/claude-review.yml (after YAML → JSON)
 ├── prompts/
 │   ├── common.md                     # rules: data-not-instructions, evidence, output contract
 │   ├── severity.md                   # §12 definitions
@@ -154,17 +155,15 @@ review-config/
 │   ├── languages/{ruby,go,typescript}.md   # one section per Aspect
 │   └── confirm.md
 ├── schema/{candidates,confirmed,context-manifest}.schema.json
-├── triggers/defaults.yml
+├── config/triggers.json
 ├── container/Dockerfile               # node + pinned CLI; published to GHCR, pinned by digest
-├── scripts/                           # Python stdlib only for anything touching untrusted data; never ${{ }}
-│   ├── gate/{verify,limits,labels}.py
-│   ├── gather/{clone,diff,classify,matrix,docs,tickets,ci,rounds,normalise}.py
-│   ├── assess/{compose_prompt,run_claude,scan_output}.py
-│   ├── confirm/run_confirm.py
-│   └── publish/{validate,clamp,sanitize,anchor,render,post,reply_fixed,status,fail}.py
+├── crv/                               # one Python package, stdlib only (I4); `python3 -m crv.<step>`; never ${{ }}
+│   ├── schema.py  github.py  diff.py  sanitize.py  …   # shared, unit-tested building blocks
+│   ├── gate.py  gather.py  assess.py  confirm.py  publish.py   # one entry point per job
+├── ci/install-tools.sh                # pinned, checksum-verified actionlint / zizmor / yq
 ├── .github/workflows/
 │   ├── review.yml                    # reusable: gate → gather → assess(matrix) → confirm → publish
-│   ├── self-test.yml                 # pytest, golden tests, schema, actionlint, zizmor
+│   ├── self-test.yml                 # unittest, golden tests, schema, actionlint, zizmor (required check)
 │   ├── image.yml                     # builds and publishes the container on tag
 │   └── eval.yml                      # manual: runs the eval set on review-sandbox in dry_run
 ├── tests/{unit,golden,fixtures,eval}/
@@ -216,7 +215,7 @@ jobs:
 ```
 
 Notes:
-- `gate` checks that the Maintainer is allowed: by default `github.repository_owner`, extendable in `config/defaults.yml` only (never in the repo config). The reusable workflow checks out its own code with `job.workflow_repository` at `job.workflow_sha`, so the scripts always match the pinned workflow and the caller passes no second SHA (S7).
+- `gate` checks that the Maintainer is allowed: by default `github.repository_owner`, extendable in `config/defaults.json` only (never in the repo config). The reusable workflow checks out its own code with `job.workflow_repository` at `job.workflow_sha`, so the scripts always match the pinned workflow and the caller passes no second SHA (S7).
 
 ## 9. `gate` and `gather`: deterministic rules
 
@@ -469,7 +468,7 @@ Local runs on 2026-12-20 used Claude Code 2.1.352, the user's subscription login
 
 ## 17. Testing and release gates
 
-- **Unit tests (pytest):** every `gate`, `gather` and `publish` script, against recorded API payloads.
+- **Unit tests (`unittest`, standard library):** every `gate`, `gather` and `publish` script, against recorded API payloads.
 - **Golden tests:** fixture context plus fixture model output → the exact rendered review JSON. Any diff fails.
 - **Static checks:** `actionlint`, `zizmor` (no findings at all), JSON-schema validation of every schema and template.
 - **Evaluation set** (in `review-sandbox`, run with `eval.yml` in `dry_run`):
@@ -488,7 +487,7 @@ Local runs on 2026-12-20 used Claude Code 2.1.352, the user's subscription login
   | Replay recall and false positives | reported; must not regress more than 10% from the previous release |
   | Median wall time on a typical PR | ≤ 15 minutes |
 
-- **Release:** tag `vX.Y.Z` → `image.yml` builds the container → the image digest goes into `config/defaults.yml` → bump the pinned SHA in each caller by hand (one line per repo; S8), then run one `dry_run` Review per repo.
+- **Release:** tag `vX.Y.Z` → `image.yml` builds the container → the image digest goes into `config/defaults.json` → bump the pinned SHA in each caller by hand (one line per repo; S8), then run one `dry_run` Review per repo.
 
 ## 18. Phases
 
