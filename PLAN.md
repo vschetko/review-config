@@ -125,7 +125,7 @@ Every job runs with `persist-credentials: false`. The reusable workflow sets `pe
 | A6 | **Another user, bot or App adding the label**, which costs money in API mode | Billed runs nobody asked for | Maintainer allowlist (I1); `sender.type == User` |
 | A7 | **Label spam / re-run loops** | Subscription exhausted, bill grows | Per-PR and per-repo 24h limits; concurrency queue; labels removed first |
 | A8 | **Shell injection through a branch name or title** (`$(…)`) | Code execution with write tokens | I4; `zizmor` and `actionlint` gate every review-config change |
-| A9 | **Repo config or instructions changed in the PR under review** | A PR rewrites its own reviewer | Config and Repository aspect instructions come from the **default branch**; Docs from the base branch. The PR's own changes to them are only shown in the "Doc changes in this PR" section. |
+| A9 | **Repo config or instructions changed in the PR under review** | A PR rewrites its own reviewer | Config and Repository aspect instructions come from the **default branch**, so a PR can't change how it is reviewed. Docs are different by design (A10): the head version is the spec, and for every Doc the PR changes the base version is included too and the change is listed in "Doc changes in this PR". |
 | A10 | **A PR edits a Doc to make a violation disappear** | Cheating the spec check | Docs edited in the PR are still the spec (settled), but the body always lists Doc changes as a diff of requirements, so the change is visible |
 | A11 | **The caller workflow edited in the PR** (`pull_request` runs the PR's version) | The checks get removed | Acceptable only because Maintainers are the only writers. Documented. `review.yml` re-checks I1 itself, so the caller can't skip it. |
 | A12 | **Ticket content from strangers**: public issues, third-party comments | Injection; invented requirements | Same-repo issues only; comments from Maintainers only; issue text treated as data |
@@ -255,7 +255,9 @@ Steps 1–3 run in `gate`; steps 4 onwards run in the read-only `gather` job.
    - The repo config can `add` or `replace` patterns.
 8. **Matrix.**
    - Groups: `core`, `security`, `docs-compliance`, plus each triggered group.
-   - Above 3,000 reviewable lines, `core` becomes `core-ruby`, `core-go` and so on.
+   - Above 3,000 reviewable lines, `core` becomes `core-ruby`, `core-go` and so on, and only blocker and major Findings are reported.
+   - At most 9 groups. Repository aspects that don't fit are listed as not run.
+   - Globs: `*` and `?` stay within a path segment, `**` is a whole segment, `{a,b}` alternatives; matched against the full path. Malformed globs fail with an exact error.
    - Identifiers must match `^[a-z0-9-]+$`.
 9. **Docs shortlist.**
    - **Candidates:**
