@@ -546,6 +546,14 @@ Not exercised end to end: a non-Maintainer adding the label (needs a second acco
 - Tested with recorded model output only: no model calls.
 - **On hold until the owner says go:** S12, S9 (one Review measured with `/usage`), the evaluation set (§17) and the S2 re-run against the real prompts.
 
+**Build result (2026-12-20):** PRs #11–#16, 127 tests; CI builds the container and starts the pinned CLI. Lean pipeline checked on GitHub with stand-ins (sandbox PR #5, reviewer `50f1b17`, no Claude secret passed):
+
+| Round | Outcome |
+|---|---|
+| 1 | one `assess (all)` job; footer names the lean profile and both models; 7 Aspects recorded as assessed |
+| 2, after a new commit | scope `incremental`: `diff-context.md` held only the new file; the earlier Finding stayed in its thread as still open |
+| 3, no new commits | scope `none`: `assess` and `confirm` skipped, no model would have run; Scorecard from the carried state |
+
 Exit (build): unit and golden tests green with recorded output. Exit (release): the held runs done and the release gates passed; until then nothing goes to cv-app or ship-it.
 
 ### Phase 4: Rounds (1–2 days)
