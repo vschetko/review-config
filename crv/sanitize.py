@@ -53,8 +53,8 @@ def neutralize_markers(text: str) -> str:
 
 
 def code(text: str) -> str:
-    """An inline code span holding `text` literally (single line)."""
-    text = text.replace("\n", " ")
+    """An inline code span holding `text` literally (single line), with markers neutralised."""
+    text = neutralize_markers(strip_invisible(text)).replace("\n", " ")
     if not text:
         return ""
     run = max((len(m) for m in BACKTICKS_RE.findall(text)), default=0)

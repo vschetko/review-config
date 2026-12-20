@@ -362,14 +362,14 @@ The target repos' `CLAUDE.md` files are **Docs to check against, never instructi
    - Style ≤ minor;
    - final ≤ proposed;
    - Nits dropped unless the repo turns them on;
-   - at most 30 inline Findings, ordered by Severity;
+   - at most **50 new Findings per Round** (the most severe; the rest are counted), and at most 30 of them inline;
    - body ≤ 2,000 characters; suggestions ≤ 40 lines.
 3. **Sanitize** (I8):
    - strip raw HTML and HTML comments;
    - drop images;
    - keep only links to `https://github.com/<this repo>/…` or relative links, otherwise reduce them to text;
    - turn `@name` into `` `@name` ``;
-   - **secret scan:** `sk-ant-`, `ghp_`, `gho_`, `ghs_`, `github_pat_`, `AKIA`, `-----BEGIN`, high-entropy tokens over 32 characters. Any hit aborts the review and posts an "output blocked" comment.
+   - **secret scan:** `sk-ant-…`, `ghp_/gho_/ghs_/ghu_/ghr_`, `github_pat_`, `AKIA/ASIA`, `-----BEGIN …-----`, Slack, Google and JWT formats, and random-looking tokens over 32 characters (entropy > 4.5 bits, mixed case and digits). **A hit withholds that field** (it is replaced by "[withheld by the secret scan]", never logged), and the footer counts the withheld fields. This is as safe as aborting for the leaked value, without letting one quoted fixture in the PR sink the whole Review. The `assess` job also scans its own output for its credential (exact, base64, hex and any 12-character piece) before uploading it.
 4. **Anchor:** a Finding whose line is on the RIGHT side of a diff hunk becomes an inline comment. Anything else goes into the body, under "Findings outside the diff".
 5. **IDs:**
    - new Findings get `R<round>-<n>`, assigned by the script;
@@ -381,7 +381,7 @@ The target repos' `CLAUDE.md` files are **Docs to check against, never instructi
    4. the Docs compliance table;
    5. Doc changes in this PR;
    6. the footer: Round, reviewed SHA (and "PR has moved on" if the head changed during the run), Auth mode, model, dropped-Candidate count, skipped items, run link;
-   7. the state marker `<!-- crv:state v1 run=<run_id> <base64 json> -->`.
+   7. the state marker `<!-- crv:state v1 run=<run_id> <base64(zlib(json))> -->`, at most 30,000 characters (excerpts shortened in steps until it fits). It must be the very end of the body; reading it refuses payloads that decompress past 1 MB.
 7. **Idempotency:** if a review that carries this `run_id` already exists, stop. Before this step:
    - apply I13 (a `fixed` status without evidence of change → `open`);
    - add the deterministic Findings: regeneration (minor), bidi controls (Security, major);
@@ -419,7 +419,9 @@ The starting Severity for Security Findings and Doc mismatches is major.
 
 ## 14. Rounds
 
-- The state holds, for each Finding: ID, aspect, path, line, reviewed SHA, a hash of the code excerpt, Severity and status.
+- The state holds, for each open or Acknowledged Finding: ID, Aspect, Severity, title, path, line, a code excerpt (≤ 200 characters), status, and the key of a deterministic Finding.
+- A previous Finding that is re-raised is **not posted again**: it stays in its original thread and is listed under "Still open" with a link to that thread. Only new Findings get new inline comments.
+- Deterministic Findings (bidi controls, regeneration) carry a stable key. They are fixed when gather's check no longer finds them.
 - The confirm job gets each previous open Finding **with its original excerpt**, so it can find the code again after a rebase or force-push.
 - Statuses:
   - `fixed`: decided by the confirm job;
