@@ -40,7 +40,7 @@ def strip_invisible(text: str) -> str:
 def find_bidi(text: str) -> list[tuple[int, list[str]]]:
     """Lines (1-based) holding bidirectional control characters, with their code point names."""
     hits = []
-    for n, line in enumerate(text.splitlines(), 1):
+    for n, line in enumerate(text.split("\n"), 1):   # git numbers lines by "\n" only
         found = sorted({f"U+{ord(c):04X}" for c in line if ord(c) in BIDI})
         if found:
             hits.append((n, found))

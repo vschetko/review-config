@@ -84,11 +84,18 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "nits"
+        "nits",
+        "min_severity"
       ],
       "properties": {
         "nits": {
           "type": "boolean"
+        },
+        "min_severity": {
+          "enum": [
+            "nit",
+            "major"
+          ]
         }
       }
     },
@@ -178,7 +185,8 @@
         "additionalProperties": false,
         "required": [
           "id",
-          "aspects"
+          "aspects",
+          "language"
         ],
         "properties": {
           "id": {
@@ -192,6 +200,15 @@
               "type": "string",
               "pattern": "^[a-z0-9-]{1,40}$"
             }
+          },
+          "language": {
+            "enum": [
+              "ruby",
+              "go",
+              "typescript",
+              "other",
+              null
+            ]
           }
         }
       }

@@ -138,9 +138,10 @@ def build(manifest: dict, groups: dict[str, dict], confirm: dict | None) -> Revi
     if errors:
         raise ManifestError("; ".join(errors[:5]))
     review = Review(dropped={"unconfirmed": 0, "invalid": 0, "merged": 0, "acknowledged": 0, "nit": 0,
-                             "fixed_without_evidence": 0})
+                             "fixed_without_evidence": 0, "below_threshold": 0})
     files = {f["path"]: f for f in manifest["files"]}
     nits = manifest["settings"]["nits"]
+    min_severity = manifest["settings"]["min_severity"]
     previous = {p["id"]: p for p in (manifest["previous"] or {}).get("findings", [])}
     round_no = manifest["round"]
 
@@ -193,6 +194,9 @@ def build(manifest: dict, groups: dict[str, dict], confirm: dict | None) -> Revi
             review.dropped["merged"] += 1
             continue
         severity = cap(c["aspect"], lower(d["final_severity"], c["severity"]))
+        if RANK[severity] > RANK[min_severity]:
+            review.dropped["below_threshold"] += 1
+            continue
         if severity == "nit" and not nits:
             review.dropped["nit"] += 1
             continue
@@ -263,12 +267,12 @@ def build(manifest: dict, groups: dict[str, dict], confirm: dict | None) -> Revi
         f.id = f"R{round_no}-{n}"
     inline_count = 0
     for f in review.new:
-        if inline_count < MAX_INLINE and _anchorable(files[f.path], f.line, f.start_line):
+        if inline_count < MAX_INLINE and f.path in files and _anchorable(files[f.path], f.line, f.start_line):
             f.inline = True
             inline_count += 1
         if f.start_line == f.line:
             f.start_line = None
-    if len([f for f in review.new if _anchorable(files[f.path], f.line, f.start_line)]) > MAX_INLINE:
+    if len([f for f in review.new if f.path in files and _anchorable(files[f.path], f.line, f.start_line)]) > MAX_INLINE:
         review.notes.append(f"Only the {MAX_INLINE} most severe Findings are inline; the rest are listed below.")
     withheld = sum(len(f.withheld) for f in review.new)
     if withheld:

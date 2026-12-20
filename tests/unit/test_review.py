@@ -64,8 +64,20 @@ class ConfirmTest(unittest.TestCase):
         r = build(manifest(), GROUPS(core=g), c)
         self.assertEqual(sorted((f.line, f.severity) for f in r.new), [(5, "minor"), (6, "minor")])
         self.assertEqual(r.dropped["nit"], 1)
-        r = build(manifest(settings={"nits": True}), GROUPS(core=g), c)
+        r = build(manifest(settings={"nits": True, "min_severity": "nit"}), GROUPS(core=g), c)
         self.assertIn((7, "nit"), [(f.line, f.severity) for f in r.new])
+
+    def test_large_pr_reports_major_and_above_only(self):
+        g = group(cand(severity="minor", line=6), cand(line=7))
+        r = build(manifest(settings={"nits": False, "min_severity": "major"}), GROUPS(core=g),
+                  confirm(ok("core:1", "minor"), ok("core:2")))
+        self.assertEqual(([f.line for f in r.new], r.dropped["below_threshold"]), ([7], 1))
+
+    def test_deterministic_finding_on_unchanged_file_goes_to_body(self):
+        det = {"key": "regen:web/gen.ts", "aspect": "correctness", "kind": "defect", "severity": "minor",
+               "title": "Generated file not regenerated", "description": "x", "path": "web/gen.ts", "line": 1, "evidence": "-"}
+        r = build(manifest(deterministic=[det]), GROUPS(), None)
+        self.assertEqual([(f.path, f.inline) for f in r.new], [("web/gen.ts", False)])
 
     def test_ids_sorted_by_severity(self):
         g = group(cand(severity="minor", line=9), cand(severity="blocker", line=3), cand(aspect="tests", line=4))
