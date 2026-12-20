@@ -1,0 +1,181 @@
+import copy
+import unittest
+from datetime import datetime, timezone
+
+from crv import config
+from crv.gate import Inputs, run
+from tests.fakegh import FakeGitHub
+
+REPO = "vschetko/review-sandbox"
+HEAD, BASE = "a" * 40, "b" * 40
+NOW = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
+CFG = config.load()
+PR_PATH = f"/repos/{REPO}/pulls/7"
+RUNS_PATH = f"/repos/{REPO}/actions/workflows/claude-review.yml/runs"
+
+
+def event(**over):
+    e = {"action": "labeled", "label": {"name": "claude-review"}, "repository": {"full_name": REPO},
+         "sender": {"login": "vschetko", "type": "User"}, "pull_request": {"number": 7}}
+    e.update(over)
+    return e
+
+
+def pr(**over):
+    p = {"number": 7, "state": "open", "head": {"sha": HEAD, "repo": {"full_name": REPO}}, "base": {"sha": BASE},
+         "labels": [{"name": "claude-review"}, {"name": "bug"}]}
+    p.update(over)
+    return p
+
+
+def inputs(**over):
+    i = dict(repo=REPO, run_id=500, run_url=f"https://github.com/{REPO}/actions/runs/500",
+             workflow_ref=f"{REPO}/.github/workflows/claude-review.yml@refs/pull/7/merge", auth_mode="subscription",
+             has_oauth_token=True, has_api_key=False)
+    i.update(over)
+    return Inputs(**i)
+
+
+def runs(n_pr, n_other=0, extra=()):
+    items = [{"id": 100 + i, "conclusion": "success", "created_at": "2026-12-21T0%d:00:00Z" % (i % 10),
+              "pull_requests": [{"number": 7}], "head_sha": HEAD} for i in range(n_pr)]
+    items += [{"id": 300 + i, "conclusion": "success", "created_at": "2026-12-21T09:00:00Z",
+               "pull_requests": [{"number": 8}], "head_sha": "c" * 40} for i in range(n_other)]
+    return [{"workflow_runs": items + list(extra)}]
+
+
+def fake(pr_payload=None, run_pages=None, files=None):
+    f = FakeGitHub()
+    f.on("GET", PR_PATH, pr_payload or pr())
+    f.on("GET", RUNS_PATH, pages=run_pages or runs(0))
+    f.on("GET", PR_PATH + "/files", pages=[files if files is not None else [{"filename": "a.rb", "changes": 10}]])
+    for name in ("claude-review", "claude-review-api"):
+        f.on("DELETE", f"/repos/{REPO}/issues/7/labels/{name}", [], status=200)
+    f.on("POST", f"/repos/{REPO}/issues/7/comments", {"id": 1}, status=201)
+    f.on("POST", f"/repos/{REPO}/statuses/{HEAD}", {"id": 1}, status=201)
+    return f
+
+
+def go(f, e=None, i=None):
+    return run(f.client(), e or event(), i or inputs(), CFG, NOW)
+
+
+class QuietChecksTest(unittest.TestCase):
+    """Strangers, bots, forks, closed PRs and duplicates: no side effects at all (I1, I5, A6)."""
+
+    def assert_quiet(self, g, f, reason):
+        self.assertFalse(g.proceed)
+        self.assertEqual(g.reason, reason)
+        self.assertEqual([c for c in f.calls if c[0] != "GET"], [])
+
+    def test_event_checks(self):
+        cases = {
+            "not-a-review-label": event(label={"name": "bug"}),
+            "wrong-repository": event(repository={"full_name": "evil/fork"}),
+            "sender-not-a-user": event(sender={"login": "dependabot[bot]", "type": "Bot"}),
+            "sender-not-a-maintainer": event(sender={"login": "stranger", "type": "User"}),
+        }
+        for reason, e in cases.items():
+            f = fake()
+            self.assert_quiet(go(f, e), f, reason)
+            self.assertEqual(f.calls, [])
+        f = fake()
+        self.assert_quiet(go(f, event(action="unlabeled")), f, "not-a-review-label")
+
+    def test_maintainer_match_is_case_insensitive(self):
+        self.assertTrue(go(fake(), event(sender={"login": "VSchetko", "type": "User"})).proceed)
+
+    def test_pr_checks(self):
+        cases = {
+            "pr-not-open": pr(state="closed"),
+            "pr-from-fork": pr(head={"sha": HEAD, "repo": {"full_name": "evil/review-sandbox"}}),
+            "duplicate-run": pr(labels=[{"name": "bug"}]),
+            "bad-sha": pr(head={"sha": "$(touch pwn)", "repo": {"full_name": REPO}}),
+        }
+        for reason, p in cases.items():
+            f = fake(pr_payload=p)
+            self.assert_quiet(go(f), f, reason)
+
+
+class VisibleStopsTest(unittest.TestCase):
+    def test_missing_secret_comments_and_errors(self):
+        f = fake()
+        g = go(f, i=inputs(has_oauth_token=False))
+        self.assertEqual((g.proceed, g.reason), (False, "auth-config"))
+        body = f.made("POST", f"/repos/{REPO}/issues/7/comments")[0][2]["body"]
+        self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", body)
+        self.assertEqual(f.made("POST", "/repos/vschetko/review-sandbox/statuses")[0][2]["state"], "error")
+
+    def test_api_label_forces_api_mode(self):
+        f = fake(pr_payload=pr(labels=[{"name": "claude-review-api"}]))
+        g = go(f, e=event(label={"name": "claude-review-api"}), i=inputs(has_api_key=True))
+        self.assertEqual((g.proceed, g.auth_mode), (True, "api"))
+        f = fake(pr_payload=pr(labels=[{"name": "claude-review-api"}]))
+        g = go(f, e=event(label={"name": "claude-review-api"}))
+        self.assertEqual(g.reason, "auth-config")
+        self.assertIn("ANTHROPIC_API_KEY", f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"])
+
+    def test_bad_auth_variable(self):
+        f = fake()
+        self.assertEqual(go(f, i=inputs(auth_mode="free")).reason, "auth-config")
+        self.assertIn("CLAUDE_REVIEW_AUTH", f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"])
+
+    def test_rate_limit_per_pr(self):
+        f = fake(run_pages=runs(10))
+        g = go(f)
+        self.assertEqual(g.reason, "rate-limited")
+        body = f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"]
+        self.assertIn("10 Reviews in the last 24 hours (limit 10)", body)
+        self.assertIn("allowed after 2026-12-22 00:00 UTC", body)
+        self.assertEqual(f.made("POST", "/repos/vschetko/review-sandbox/statuses"), [])
+        self.assertTrue(f.made("DELETE"))
+
+    def test_rate_limit_ignores_skipped_cancelled_old_and_self(self):
+        extra = [{"id": 500, "conclusion": None, "created_at": "2026-12-21T11:00:00Z", "pull_requests": [{"number": 7}]},
+                 {"id": 600, "conclusion": "skipped", "created_at": "2026-12-21T11:00:00Z", "pull_requests": [{"number": 7}]},
+                 {"id": 601, "conclusion": "cancelled", "created_at": "2026-12-21T11:00:00Z", "pull_requests": [{"number": 7}]},
+                 {"id": 602, "conclusion": "success", "created_at": "2026-12-20T11:00:00Z", "pull_requests": [{"number": 7}]}]
+        f = fake(run_pages=runs(9, extra=extra))
+        self.assertTrue(go(f).proceed)
+        query = f.made("GET", RUNS_PATH)[0][3]
+        self.assertEqual(query["created"], ">=2026-12-20T12:00:00Z")
+
+    def test_rate_limit_per_repo(self):
+        f = fake(run_pages=runs(0, n_other=30))
+        g = go(f)
+        self.assertEqual(g.reason, "rate-limited")
+        self.assertIn("this repository has had 30", f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"])
+
+    def test_size_limits_exclude_lockfiles(self):
+        f = fake(files=[{"filename": "Gemfile.lock", "changes": 50000}, {"filename": "a.rb", "changes": 100}])
+        self.assertTrue(go(f).proceed)
+        f = fake(files=[{"filename": "a.rb", "changes": 20001}])
+        self.assertEqual(go(f).reason, "too-large")
+        big = copy.deepcopy(CFG)
+        big["limits"]["max_files"] = 2
+        f = fake(files=[{"filename": f"{i}.rb", "changes": 1} for i in range(3)])
+        self.assertEqual(run(f.client(), event(), inputs(), big, NOW).reason, "too-large")
+
+
+class ClaimTest(unittest.TestCase):
+    def test_proceeds_removes_labels_sets_pending(self):
+        f = fake()
+        g = go(f)
+        self.assertTrue(g.proceed)
+        self.assertEqual(g.outputs(), {"proceed": "true", "reason": "ok", "pr": "7", "head_sha": HEAD,
+                                       "base_sha": BASE, "auth_mode": "subscription"})
+        deleted = sorted(c[1].rsplit("/", 1)[1] for c in f.made("DELETE"))
+        self.assertEqual(deleted, ["claude-review", "claude-review-api"])
+        status = f.made("POST", "/repos/vschetko/review-sandbox/statuses")[0][2]
+        self.assertEqual((status["state"], status["context"]), ("pending", "claude-review"))
+        self.assertEqual(f.made("POST", f"/repos/{REPO}/issues"), [])
+        order = [c[0] for c in f.calls]
+        self.assertLess(order.index("DELETE"), order.index("POST"))   # labels first, then status
+
+    def test_quiet_outputs_have_no_ids(self):
+        self.assertEqual(go(fake(), event(sender={"login": "x", "type": "User"})).outputs(),
+                         {"proceed": "false", "reason": "sender-not-a-maintainer"})
+
+
+if __name__ == "__main__":
+    unittest.main()

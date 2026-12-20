@@ -226,8 +226,9 @@ Steps 1–3 run in `gate`; steps 4 onwards run in the read-only `gather` job.
    - Check that the trigger label is still present. If not, exit with "duplicate run" and no side effects.
    - Check `auth_mode` ∈ {subscription, api}, and that the matching secret is set.
 2. **Limits.**
-   - Count this PR's and this repo's runs of the workflow in the last 24h. Over the limit, post a comment and exit.
-   - Size: count reviewable changed lines. Over 20,000, refuse with a comment.
+   - Count this PR's and this repo's runs of the calling workflow in the last 24h: runs that got past its `if:` (skipped and cancelled runs and this run excluded). Over the limit, post a comment saying when the next Review is allowed, and exit.
+   - Size: changed lines from the PR files API, lockfiles excluded; more than 3,000 files or 20,000 lines is refused with a comment. `gather` recomputes the exact reviewable count.
+   - Quiet stops (no side effects at all): not a review label, wrong repository, sender not a User or not a Maintainer, PR closed or from a fork, label already gone (duplicate run).
 3. **Labels and status.** Remove both review labels, and set status `pending` on the head SHA.
 4. **Trees.** Git runs with `core.hooksPath=/dev/null` and `GIT_LFS_SKIP_SMUDGE=1`. Nothing from either tree is ever built or executed.
    - Full clone. Base worktree at the base tip. Head worktree at the head SHA, which becomes the reviewed SHA.
@@ -443,7 +444,7 @@ triggers:
   api_compatibility: { add: ["server/internal/protocol/**"] }
 repository_aspects:
   - { id: sim-determinism, name: "Simulation determinism", paths: ["server/internal/sim/**"], instructions: ".claude/agents/sim-auditor.md" }
-limits: { per_pr_24h: 10, per_repo_24h: 30 }   # counts runs that passed `gate`; may only lower the central limits
+limits: { per_pr_24h: 10, per_repo_24h: 30 }   # may only lower the central limits; checked by `gather` (gate uses the central ones)
 ```
 
 - There is no `model`, `maintainers` or tool setting per repo. Those are central only, so a repo config can't widen what the reviewer may do.
