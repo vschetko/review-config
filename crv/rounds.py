@@ -66,10 +66,19 @@ def find_state(gh: GitHub, repo: str, pr: int, workflow_path: str, run_id: int) 
             notes.append("A review carried a state marker that doesn't come from this workflow; it was ignored.")
             continue
         st["findings"] = [f for f in st["findings"] if _valid_entry(f)]
-        return st, notes
+        return st, _counted(notes)
     if candidates:
         notes.append("The previous Round's state could not be verified, so this Round starts fresh as Round 1.")
-    return None, notes
+    return None, _counted(notes)
+
+
+def _counted(notes: list[str]) -> list[str]:
+    """One line per kind of note, with a count, instead of one per review."""
+    out: list[str] = []
+    for n in dict.fromkeys(notes):
+        k = notes.count(n)
+        out.append(n if k == 1 else f"{n.rstrip('.')} ({k} reviews).")
+    return out
 
 
 def threads(gh: GitHub, repo: str, pr: int) -> list[dict]:
