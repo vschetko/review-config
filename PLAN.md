@@ -584,6 +584,19 @@ Exit: a 3-Round scenario in the sandbox, including a force-push, a non-Maintaine
 - `dry_run` on 3 real PRs; review the artifacts.
 - Then go live with v1.0.0.
 
+**Dry-run result (2026-12-20, v0.1.0, Subscription mode, nothing posted):** caller added in cv-app #114 with `dry_run` fixed to `true`.
+
+| PR | Size | Findings | Cost (API prices) | Wall |
+|---|---|---|---|---|
+| #112 Admin area on narrow windows (open) | 3 files, +29/−3 | 0 | $0.20 | 1.7 min |
+| #116, replay of #104 (consent line) | 21 files, +102/−18 | 0 | $0.42 | 1.7 min |
+| #117, replay of #108 (Variant from a Draft) | 12 files, +368/−4 | 0 | $0.38 | 6 min |
+
+- **No false positives,** and no later fix touched the replayed code, so nothing known was missed. That is weak evidence for recall, which rests on the sandbox fixtures (§17).
+- **Docs coverage gap:** 17–18 of cv-app's Docs were left out by the 80k lean Docs budget. The Docs that mattered (`design.md`, `cv-format.md`, the glossary, the changelog) were checked.
+- **How replays were made:** a draft PR whose base is the commit before the original merge plus the caller, with the original squash commit on top, so the diff is identical. Closed afterwards.
+- **Fixed on the way:** cv-app's `bundler_audit` failed on new Trix and crass advisories (cv-app #115).
+
 ### Phase 6: Go, TypeScript and ship-it (3 days)
 - The Go and TS guides, API compatibility, Operations, generated rules, Repository aspects (sim-determinism) and the large-PR split.
 - Release gates for Go and TS in the sandbox, and the first evaluation of the full profile (API mode).
