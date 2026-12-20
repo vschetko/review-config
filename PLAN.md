@@ -162,7 +162,7 @@ Every job runs with `persist-credentials: false`. The reusable workflow sets `pe
 | A11 | **The caller workflow edited in the PR** (`pull_request` runs the PR's version) | The checks get removed | Acceptable only because Maintainers are the only writers. Documented. `review.yml` re-checks I1 itself, so the caller can't skip it. |
 | A12 | **Ticket content from strangers**: public issues, third-party comments | Injection; invented requirements | Same-repo issues only; comments from Maintainers only; issue text treated as data |
 | A13 | **CI annotations written by PR code** (test output) | Injection | Only check names and conclusions, plus annotations truncated to 300 chars and wrapped as data |
-| A14 | **Supply chain**: action tags, CLI version, container image, review-config tag moving | Behaviour changes silently | SHA pins, exact CLI version via lockfile, image pinned by digest, callers pinned by SHA (I12) |
+| A14 | **Supply chain**: action tags, CLI version, container image, review-config tag moving | Behaviour changes silently | SHA pins, exact CLI version via lockfile integrity, base image pinned by digest, callers pinned by SHA (I12) |
 | A15 | **Model or CLI drift** | Precision changes overnight | Pinned model and CLI; changes go through the evaluation gate |
 | A16 | **Public artifacts and logs** | Leaking content | Artifacts hold only public data and model output, after the secret scan; raw model output is never printed |
 | A17 | **Obfuscated credential leak**: the model reads its own token, then base64-encodes it or splits it across Findings, so pattern scans miss it | Claude credential published | The model must never be able to read the credential: path-scoped Read rules plus the container (S2). As a second layer, the scan also matches the credential's exact value, its base64 and hex encodings, and any 12-character substring of it. See R-1 in §19. |
@@ -189,7 +189,7 @@ review-config/
 │   └── confirm.md
 ├── schema/{candidates,confirmed,context-manifest}.schema.json
 ├── config/triggers.json
-├── container/Dockerfile               # node + pinned CLI; published to GHCR, pinned by digest
+├── container/{Dockerfile,package.json,package-lock.json}   # node (digest) + CLI (lockfile integrity); built per job
 ├── crv/                               # one Python package, stdlib only (I4); `python3 -m crv.<step>`; never ${{ }}
 │   ├── schema.py  github.py  diff.py  sanitize.py  …   # shared, unit-tested building blocks
 │   ├── gate.py  gather.py  assess.py  confirm.py  publish.py   # one entry point per job
@@ -197,7 +197,6 @@ review-config/
 ├── .github/workflows/
 │   ├── review.yml                    # reusable: gate → gather → assess(1 job lean | matrix full) → confirm → publish
 │   ├── self-test.yml                 # unittest, golden tests, schema, actionlint, zizmor (required check)
-│   ├── image.yml                     # builds and publishes the container on tag
 │   └── eval.yml                      # manual: runs the eval set on review-sandbox in dry_run
 ├── tests/{unit,golden,fixtures,eval}/
 ├── templates/{caller.yml,claude-review.yml}
@@ -303,11 +302,12 @@ Steps 1–3 run in `gate`; steps 4 onwards run in the read-only `gather` job.
 ## 10. `assess` and `confirm`: the model runs
 
 **Container** (defence in depth: the CLI's own confinement is the primary control, verified in S2):
-- image pinned by digest;
+- built in each model job from `container/Dockerfile`: the `node:22-slim` base pinned by digest, the CLI and its platform package pinned by integrity in `container/package-lock.json` (`npm ci`). Publishing a prebuilt image to GHCR is deferred; `self-test` builds the image and starts the CLI on every change;
 - `--read-only`, with tmpfs `/home/claude` and `/tmp`;
 - mounts `/w/base:ro`, `/w/head:ro`, `/w/context:ro`, `/w/out:rw`;
 - env holds only `CLAUDE_CODE_OAUTH_TOKEN` **or** `ANTHROPIC_API_KEY`;
-- runs as a non-root user.
+- runs as a non-root user, with `--cap-drop ALL`, `no-new-privileges`, and pid and memory limits;
+- the credential is passed by name (`-e NAME`), so its value never appears on a command line.
 
 **CLI invocation** (verified with Claude Code 2.1.352, S1/S2). Pin this exact version:
 
@@ -509,7 +509,8 @@ Local runs on 2026-12-20 used Claude Code 2.1.352, the user's subscription login
   | Median wall time on a typical PR | ≤ 15 minutes |
   | lean: median API-equivalent cost per Round 1 Review | ≤ $1.00 |
 
-- **Release:** tag `vX.Y.Z` → `image.yml` builds the container → the image digest goes into `config/defaults.json` → bump the pinned SHA in each caller by hand (one line per repo; S8), then run one `dry_run` Review per repo.
+- **Release:** tag `vX.Y.Z` → bump the pinned SHA in each caller by hand (one line per repo; S8), then run one `dry_run` Review per repo. The container is built from the pinned files in each run.
+- **Pipeline tests without usage:** the reusable workflow's `stub_models: true` input runs deterministic stand-ins (`crv/stub.py`) instead of the model, so the whole pipeline can be exercised end to end at no cost; the footer says so.
 
 ## 18. Phases
 
