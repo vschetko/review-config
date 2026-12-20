@@ -120,6 +120,10 @@ class VisibleStopsTest(unittest.TestCase):
         self.assertEqual(go(f, i=inputs(auth_mode="free")).reason, "auth-config")
         self.assertIn("CLAUDE_REVIEW_AUTH", f.made("POST", f"/repos/{REPO}/issues")[0][2]["body"])
 
+    def test_stub_models_need_no_credential(self):
+        self.assertTrue(go(fake(), i=inputs(has_oauth_token=False, stub_models=True)).proceed)
+        self.assertEqual(go(fake(), i=inputs(has_oauth_token=False)).reason, "auth-config")
+
     def test_rate_limit_per_pr(self):
         f = fake(run_pages=runs(3))
         g = go(f)

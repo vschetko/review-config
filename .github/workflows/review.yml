@@ -57,6 +57,7 @@ jobs:
           AUTH_MODE: ${{ inputs.auth_mode }}
           HAS_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
           HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          STUB_MODELS: ${{ inputs.stub_models }}
         run: python3 -m crv.gate
 
   gather:

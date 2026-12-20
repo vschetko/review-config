@@ -58,6 +58,7 @@ class Inputs:
     auth_mode: str
     has_oauth_token: bool
     has_api_key: bool
+    stub_models: bool = False   # stand-ins run instead of the model, so no credential is needed
 
 
 def check_event(event: dict, inputs: Inputs, cfg: dict) -> str | None:
@@ -96,6 +97,8 @@ def auth_problem(label: str, inputs: Inputs, cfg: dict) -> tuple[str, str | None
     if mode not in ("subscription", "api"):
         return mode, ("The repository variable `CLAUDE_REVIEW_AUTH` must be `subscription` or `api`; "
                       "any other value is refused.")
+    if inputs.stub_models:
+        return mode, None
     if mode == "subscription" and not inputs.has_oauth_token:
         return mode, ("Subscription mode needs the secret `CLAUDE_CODE_OAUTH_TOKEN`. Create it with `claude setup-token` "
                       "(tokens last one year) and set it as a repository secret.")
@@ -218,7 +221,8 @@ def inputs_from_env(env: dict) -> Inputs:
     run_id = int(env["GITHUB_RUN_ID"])
     return Inputs(repo=repo, run_id=run_id, run_url=f"https://github.com/{repo}/actions/runs/{run_id}",
                   workflow_ref=env["GITHUB_WORKFLOW_REF"], auth_mode=env.get("AUTH_MODE", ""),
-                  has_oauth_token=env.get("HAS_OAUTH_TOKEN") == "true", has_api_key=env.get("HAS_API_KEY") == "true")
+                  has_oauth_token=env.get("HAS_OAUTH_TOKEN") == "true", has_api_key=env.get("HAS_API_KEY") == "true",
+                  stub_models=env.get("STUB_MODELS") == "true")
 
 
 def main() -> int:
