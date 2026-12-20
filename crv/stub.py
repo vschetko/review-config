@@ -53,7 +53,7 @@ def confirm(manifest: dict, results: dict, fail: set[str]) -> dict:
         if res.get("status") != "ok":
             continue
         for n, c in enumerate(res["output"]["candidates"], 1):
-            same = next((p["id"] for p in previous if p["status"] == "open" and p["title"] == c["title"][:120]), None)
+            same = next((p["id"] for p in previous if p["title"] == c["title"][:120]), None)   # open or Acknowledged
             decisions.append({"candidate": f"{gid}:{n}", "verdict": "confirm", "final_severity": c["severity"],
                               "merged_into": None, "previous_id": same, "reason": "stub"})
     prev = [{"id": p["id"], "status": "fixed" if p["evidence"]["file_changed"] else "open", "reason": "stub"}

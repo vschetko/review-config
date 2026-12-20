@@ -1,4 +1,4 @@
-# Plan: central Claude code reviewer on GitHub Actions (v3.5, phase 2 in progress)
+# Plan: central Claude code reviewer on GitHub Actions (v3.6, phase 2 done)
 
 The terms in this plan are defined in [GLOSSARY.md](GLOSSARY.md). Architecture decisions are in [docs/adr/](docs/adr/). The decision table marks v3 revisions of earlier decisions with **(revised)**. All of them were confirmed on 2026-12-20.
 
@@ -475,11 +475,23 @@ Local runs on 2026-12-20 used Claude Code 2.1.352, the user's subscription login
 ### Phase 1: Spike (1–2 days)
 - S1–S9. Record the outcomes in ADR 0002 (accept it, or switch to the fallback).
 
-### Phase 2: Deterministic pipeline, no model (3 days)
+### Phase 2: Deterministic pipeline, no model (3 days) ✅ done 2026-12-20
 - `gate`, `gather` and `publish` complete, with a stub `assess`/`confirm` that returns fixture JSON.
 - All invariants except I2 and I3 tested. `dry_run` works.
 
 Exit: golden, unit, `actionlint` and `zizmor` all green; a full run in the sandbox posts a correct review from the fixture data.
+
+**Result** (review-config PRs #1–#7, 103 tests; sandbox PR #4 against `review.yml@af37071`):
+
+| Scenario | Outcome |
+|---|---|
+| Round 1 | gate removed the label, status pending → success; the migration triggered Database impact; the lockfile was excluded; the linked ADR ranked first; the bidi line became a deterministic Security major inline; one review with 5 inline comments |
+| Round 2 after a fix, a Maintainer `/ack`, and both labels added 1 s apart | exactly one Round ran, the other run exited `duplicate-run` with no side effects (I5); bidi Finding fixed with a "Fixed in Round 2" reply; the `/ack`ed Finding listed once as Acknowledged; re-raised Findings stayed in their threads as still open |
+| Round 3, Security group failure injected, no new commits | Security shown `failed`, never clean (I7); "No new commits"; I13 kept every Finding open; status names the failed Aspect |
+| Round 4, confirm failure injected | failure comment, status `error`, no review posted (I11) |
+| Dry run (`CLAUDE_REVIEW_DRY_RUN=true`) | nothing posted; review rendered in the job summary; status "Dry run: nothing posted" |
+
+Not exercised end to end: a non-Maintainer adding the label (needs a second account; covered by gate unit tests). Note: a reply in a review thread makes GitHub create an empty wrapper review by `github-actions[bot]`; it carries no state marker, so it is ignored.
 
 ### Phase 3: Model groups for Ruby (3–4 days)
 - The container image, the composed prompts and the Ruby guide.
