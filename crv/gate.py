@@ -3,7 +3,7 @@
 Order matters:
 1. Checks that need no side effects: event shape, Maintainer, open same-repo PR, label still present.
    Any failure here exits quietly: nothing is posted, so strangers and duplicates can't make noise.
-2. Checks that end with a visible message: Auth mode and secret, rate limits, size.
+2. Checks that end with a visible message: commit ID format, Auth mode and secret, rate limits, size.
 3. Claim: remove both review labels, set status `pending`.
 
 Only IDs and fixed-format values leave this job (I4): see `OUTPUT_FORMATS`.
@@ -21,9 +21,10 @@ from pathlib import PurePosixPath
 from crv import config as config_mod
 from crv.files import is_lockfile
 from crv.github import GitHub
+from crv.gitrepo import SHA_PATTERN, is_sha
 
 OUTPUT_FORMATS = {
-    "proceed": r"true|false", "pr": r"[0-9]{1,10}", "head_sha": r"[0-9a-f]{40}", "base_sha": r"[0-9a-f]{40}",
+    "proceed": r"true|false", "pr": r"[0-9]{1,10}", "head_sha": SHA_PATTERN, "base_sha": SHA_PATTERN,
     "auth_mode": r"subscription|api", "reason": r"[a-z0-9-]{1,40}",
 }
 WORKFLOW_REF_RE = re.compile(r"^[^/]+/[^/]+/(\.github/workflows/[A-Za-z0-9._-]+\.ya?ml)@")
@@ -85,9 +86,6 @@ def check_pr(pr: dict, label: str, inputs: Inputs) -> str | None:
         return "pr-from-fork"
     if label not in {lab.get("name") for lab in pr.get("labels", [])}:
         return "duplicate-run"   # an earlier run already claimed this label (I5)
-    for key in ("head", "base"):
-        if not re.fullmatch(r"[0-9a-f]{40}", str((pr.get(key) or {}).get("sha", ""))):
-            return "bad-sha"
     return None
 
 
@@ -178,6 +176,14 @@ def run(gh: GitHub, event: dict, inputs: Inputs, cfg: dict, now: datetime) -> Ga
     reason = check_pr(pr, label, inputs)
     if reason:
         return Gate(False, reason, pr=number)
+    if not all(is_sha((pr.get(key) or {}).get("sha")) for key in ("head", "base")):
+        # Visible, or a green run hides that nothing was reviewed. There is no SHA to set a status on, so
+        # `main` fails the job instead. The value itself is never repeated (I4).
+        g = Gate(False, "bad-sha", pr=number)
+        _remove_labels(gh, inputs, number, cfg, g)
+        _comment(gh, inputs, number, "GitHub returned a commit ID in a format the reviewer doesn't support, "
+                                     "so it can't tell which commit to review.", g)
+        return g
 
     g = Gate(False, "", pr=number, head_sha=pr["head"]["sha"], base_sha=pr["base"]["sha"])
     mode, problem = auth_problem(label, inputs, cfg)
@@ -238,6 +244,9 @@ def main() -> int:
     print(f"gate: proceed={g.proceed} reason={g.reason} actions={','.join(g.actions) or 'none'}")
     if g.reason == "auth-config":
         print("::error::Review not started: Auth mode configuration (see the PR comment)")
+    if g.reason == "bad-sha":
+        print("::error::Review not started: unsupported commit ID format (see the PR comment)")
+        return 1
     return 0
 
 

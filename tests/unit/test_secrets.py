@@ -23,7 +23,8 @@ class SecretsTest(unittest.TestCase):
     def test_entropy(self):
         self.assertTrue(scan("value=Zx9Qw3Er7Ty1Ui5Op2As6Df0Gh4Jk8LzQ"))
         clean = [
-            "a3f5c2e1b4d6978012345678abcdef0123456789",                 # git SHA
+            "a3f5c2e1b4d6978012345678abcdef0123456789",                 # git SHA-1
+            "a3f5c2e1b4d6978012345678abcdef0123456789a3f5c2e1b4d6978012345678",  # git SHA-256
             "ThisIsAVeryLongJavaStyleClassNameFactoryBean",               # identifier
             "test_should_return_the_correct_value_for_the_input",         # snake case
         ]

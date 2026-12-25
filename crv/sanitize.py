@@ -20,7 +20,7 @@ KEEP_CONTROLS = {"\n", "\t"}
 
 URL_RE = re.compile(r"(?i)\b(?:https?://|www\.)[^\s<>`]*")
 MENTION_RE = re.compile(r"(?<![A-Za-z0-9_`])@(?=[A-Za-z0-9])[A-Za-z0-9-]+(?:/[A-Za-z0-9._-]+)?")
-XREF_RE = re.compile(r"(?<![A-Za-z0-9_`/])[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+(?:#\d+|@[0-9a-fA-F]{7,40})\b")
+XREF_RE = re.compile(r"(?<![A-Za-z0-9_`/])[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+(?:#\d+|@[0-9a-fA-F]{7,64})\b")
 BACKTICKS_RE = re.compile(r"`+")
 ESCAPES = str.maketrans({"\\": "\\\\", "&": "&amp;", "<": "&lt;", ">": "&gt;", "[": "\\[", "]": "\\]"})
 

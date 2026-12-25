@@ -424,6 +424,7 @@ The starting Severity for Security Findings and Doc mismatches is major.
 | Situation | Outcome |
 |---|---|
 | `auth_mode` invalid, or its secret missing | `gate` fails: comment names the exact variable or secret; status `error` |
+| A commit ID that is neither 40 (SHA-1) nor 64 (SHA-256) hex digits | `gate` removes the labels, comments and fails its job; no status, as there is no commit to set it on |
 | `limit_reached` in Subscription mode | Every model job stops; comment: "Subscription limit reached (shared with your own Claude use). Wait for the reset or re-run with `claude-review-api`"; status `error` |
 | `limit_reached` in API mode | Comment: "API rate or spend limit reached"; status `error` |
 | `credential_rejected` / `credential_missing` | Comment names the secret, and for Subscription mode says "run `claude setup-token` (tokens last one year)"; status `error` |

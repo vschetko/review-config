@@ -19,8 +19,8 @@ NOW = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
 WF = ".github/workflows/claude-review.yml"
 
 
-def build_repo():
-    r = Repo()
+def build_repo(object_format="sha1"):
+    r = Repo(object_format)
     r.write("README.md", "# App\nUses the Paginator.\n")
     r.write("GLOSSARY.md", "**Round**: one Review.\n")
     r.write("docs/adr/0001-old.md", "Status: superseded\n")
@@ -92,8 +92,10 @@ def fake_github(base, head, default_sha, prev_head, assessed=None):
 
 @unittest.skipUnless(YQ or os.environ.get("CRV_REQUIRE_YQ"), "yq not installed")
 class GatherTest(unittest.TestCase):
+    OBJECT_FORMAT, SHA_LEN = "sha1", 40
+
     def setUp(self):
-        self.r, self.base, self.head = build_repo()
+        self.r, self.base, self.head = build_repo(self.OBJECT_FORMAT)
         self.tmp = Path(tempfile.mkdtemp())
         self.env = {"GITHUB_REPOSITORY": REPO, "PR": "7", "HEAD_SHA": self.head, "BASE_SHA": self.base,
                     "GITHUB_RUN_ID": "1000", "GITHUB_WORKFLOW_REF": f"{REPO}/{WF}@refs/pull/7/merge",
@@ -113,6 +115,7 @@ class GatherTest(unittest.TestCase):
 
     def test_manifest(self):
         m, _ = self.gather()
+        self.assertEqual({len(m[k]) for k in ("head_sha", "base_sha", "merge_base")}, {self.SHA_LEN})
         files = {f["path"]: f["reason"] for f in m["files"]}
         self.assertEqual(files["app/models/user.rb"], None)        # PR's .gitattributes ignored: base rules
         self.assertEqual(files["gen.rb"], "linguist-generated")
@@ -185,7 +188,7 @@ class GatherTest(unittest.TestCase):
         self.assertIn("app/models/user.rb", (self.tmp / "c3" / "diff-context.md").read_text())
 
     def test_force_pushed_previous_commit(self):
-        m, _ = self.gather(prev_head="9" * 40)
+        m, _ = self.gather(prev_head="9" * self.SHA_LEN)
         self.assertFalse(any(f["evidence"]["file_changed"] for f in m["previous"]["findings"]))
         self.assertEqual(m["scope"], {"kind": "full", "since": None})
         self.assertTrue(any("no longer in the history" in n for n in m["skipped"]))
@@ -207,6 +210,11 @@ class GatherTest(unittest.TestCase):
         self.r.git("checkout", "-q", self.head)
         with self.assertRaises(Stop):
             run(gh.client(), Git(self.r.root), self.env, config.load(), self.tmp / "c3", self.tmp / "b3", NOW)
+
+
+class GatherSha256Test(GatherTest):
+    """The same scenarios in a SHA-256 repository, whose commit IDs have 64 digits."""
+    OBJECT_FORMAT, SHA_LEN = "sha256", 64
 
 
 class RoundNotesTest(unittest.TestCase):

@@ -11,6 +11,7 @@ import re
 
 from crv import state as state_codec
 from crv.github import GitHub, GitHubError
+from crv.gitrepo import is_sha
 
 BOT_REST = "github-actions[bot]"
 BOT_GRAPHQL = "github-actions"
@@ -61,7 +62,7 @@ def find_state(gh: GitHub, repo: str, pr: int, workflow_path: str, run_id: int) 
             continue
         ok = (run.get("path") == workflow_path and (run.get("repository") or {}).get("full_name") == repo
               and run.get("id") != run_id and st.get("pr") == pr and isinstance(st.get("round"), int)
-              and 1 <= st["round"] < 999 and isinstance(st.get("head"), str) and re.fullmatch(r"[0-9a-f]{40}", st["head"]))
+              and 1 <= st["round"] < 999 and is_sha(st.get("head")))
         if not ok:
             notes.append("A review carried a state marker that doesn't come from this workflow; it was ignored.")
             continue
