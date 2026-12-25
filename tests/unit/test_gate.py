@@ -1,9 +1,16 @@
+import contextlib
 import copy
+import io
+import json
+import os
+import tempfile
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
+from unittest import mock
 
 from crv import config
-from crv.gate import Inputs, run
+from crv.gate import Inputs, main, run
 from tests.fakegh import FakeGitHub
 
 REPO = "vschetko/review-sandbox"
@@ -90,7 +97,6 @@ class QuietChecksTest(unittest.TestCase):
             "pr-not-open": pr(state="closed"),
             "pr-from-fork": pr(head={"sha": HEAD, "repo": {"full_name": "evil/review-sandbox"}}),
             "duplicate-run": pr(labels=[{"name": "bug"}]),
-            "bad-sha": pr(head={"sha": "$(touch pwn)", "repo": {"full_name": REPO}}),
         }
         for reason, p in cases.items():
             f = fake(pr_payload=p)
@@ -98,6 +104,32 @@ class QuietChecksTest(unittest.TestCase):
 
 
 class VisibleStopsTest(unittest.TestCase):
+    def test_bad_sha_comments_without_repeating_it(self):
+        for bad in ("$(touch pwn)", "a" * 39, "a" * 41, "a" * 63, "a" * 65, "A" * 40, HEAD + "\n", None):
+            for side in ("head", "base"):
+                f = fake(pr_payload=pr(**{side: {"sha": bad, "repo": {"full_name": REPO}}}))
+                g = go(f)
+                self.assertEqual(g.outputs(), {"proceed": "false", "reason": "bad-sha"})
+                body = f.made("POST", f"/repos/{REPO}/issues/7/comments")[0][2]["body"]
+                self.assertIn("commit ID", body)
+                self.assertNotIn(str(bad), body)
+                self.assertTrue(f.made("DELETE"))                          # so the label can be added again
+                self.assertEqual(f.made("POST", f"/repos/{REPO}/statuses"), [])
+
+    def test_bad_sha_fails_the_job(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            event_path, out = Path(tmp, "event.json"), Path(tmp, "out")
+            event_path.write_text(json.dumps(event()))
+            env = {"GITHUB_EVENT_PATH": str(event_path), "GITHUB_OUTPUT": str(out), "GH_TOKEN": "t", "GITHUB_REPOSITORY": REPO,
+                   "GITHUB_RUN_ID": "500", "GITHUB_WORKFLOW_REF": inputs().workflow_ref, "AUTH_MODE": "subscription",
+                   "HAS_OAUTH_TOKEN": "true"}
+            f = fake(pr_payload=pr(head={"sha": "x", "repo": {"full_name": REPO}}))
+            with mock.patch.dict(os.environ, env), mock.patch("crv.gate.GitHub", lambda _t: f.client()), \
+                    contextlib.redirect_stdout(io.StringIO()) as log:
+                self.assertEqual(main(), 1)
+            self.assertIn("::error::", log.getvalue())
+            self.assertIn("proceed=false\n", out.read_text())
+
     def test_missing_secret_comments_and_errors(self):
         f = fake()
         g = go(f, i=inputs(has_oauth_token=False))
@@ -179,6 +211,14 @@ class VisibleStopsTest(unittest.TestCase):
 
 
 class ClaimTest(unittest.TestCase):
+    def test_sha256_repository(self):
+        head, base = "a" * 64, "b" * 64
+        f = fake(pr_payload=pr(head={"sha": head, "repo": {"full_name": REPO}}, base={"sha": base}))
+        f.on("POST", f"/repos/{REPO}/statuses/{head}", {"id": 1}, status=201)
+        g = go(f)
+        self.assertTrue(g.proceed)
+        self.assertEqual((g.outputs()["head_sha"], g.outputs()["base_sha"]), (head, base))
+
     def test_proceeds_removes_labels_sets_pending(self):
         f = fake()
         g = go(f)

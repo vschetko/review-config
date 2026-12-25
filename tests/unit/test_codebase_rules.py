@@ -26,6 +26,12 @@ class CodebaseRulesTest(unittest.TestCase):
                 for name in names:
                     self.assertIn(name.split(".")[0], allowed, f"{path}: non-stdlib import {name}")
 
+    def test_commit_id_format_is_defined_once(self):
+        """Commit IDs have 40 or 64 digits; a second pattern would forget one of them."""
+        for path in SOURCES:
+            if path.name != "gitrepo.py":
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"\[0-9a-f\]\{(?:40|64)\}", str(path))
+
     def test_no_shell_or_dynamic_code(self):
         for path in SOURCES:
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):

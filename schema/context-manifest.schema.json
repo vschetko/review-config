@@ -49,7 +49,7 @@
     },
     "reviewer_sha": {
       "type": "string",
-      "pattern": "^[0-9a-f]{40}$"
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
     },
     "round": {
       "type": "integer",
@@ -58,15 +58,15 @@
     },
     "base_sha": {
       "type": "string",
-      "pattern": "^[0-9a-f]{40}$"
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
     },
     "merge_base": {
       "type": "string",
-      "pattern": "^[0-9a-f]{40}$"
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
     },
     "head_sha": {
       "type": "string",
-      "pattern": "^[0-9a-f]{40}$"
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
     },
     "auth_mode": {
       "enum": [
@@ -319,7 +319,7 @@
         },
         "reviewed_sha": {
           "type": "string",
-          "pattern": "^[0-9a-f]{40}$"
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
         },
         "findings": {
           "type": "array",
@@ -618,7 +618,7 @@
             "string",
             "null"
           ],
-          "pattern": "^[0-9a-f]{40}$"
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
         }
       }
     }

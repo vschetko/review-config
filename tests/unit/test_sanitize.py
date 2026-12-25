@@ -57,6 +57,8 @@ class SanitizeTest(unittest.TestCase):
         for token in ("`@octocat`", "`@org/team`", "`other/repo#12`", "`x/y@abc1234`"):
             self.assertIn(token, out)
         self.assertIn("a@b.com", out)
+        for sha in ("c" * 40, "c" * 64):   # full commit IDs, SHA-1 and SHA-256
+            self.assertIn(f"`x/y@{sha}`", inline(f"see x/y@{sha}.", REPO))
         self.assertIn(" #5", out)
 
     def test_code_spans_and_fences(self):

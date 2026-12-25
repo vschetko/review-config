@@ -14,7 +14,9 @@ from pathlib import Path
 
 from crv.diff import PATCH_ARGS, RAW_ARGS, FileChange, parse
 
-SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+# A full commit ID: 40 hex digits, or 64 in a repository that uses SHA-256 (`git init --object-format=sha256`).
+SHA_PATTERN = r"(?:[0-9a-f]{40}|[0-9a-f]{64})"
+SHA_RE = re.compile(SHA_PATTERN)
 SAFE_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_LFS_SKIP_SMUDGE": "1",
             "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C"}
 BASE_ARGS = ["-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false", "-c", "protocol.file.allow=never"]
@@ -25,8 +27,12 @@ class GitError(Exception):
     pass
 
 
+def is_sha(value) -> bool:
+    return isinstance(value, str) and SHA_RE.fullmatch(value) is not None
+
+
 def check_sha(sha: str) -> str:
-    if not SHA_RE.match(sha or ""):
+    if not is_sha(sha):
         raise GitError(f"not a full commit SHA: {sha!r}")
     return sha
 
